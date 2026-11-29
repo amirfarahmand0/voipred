@@ -778,9 +778,11 @@ favour the model while population utility favours the comparator, or the
 reverse. This is possible only when the subgroup $\Delta NB_i$ do not all have
 the same sign. For two subgroups, the **K-value**
 $$K = -\frac{n_2 \, \Delta NB_2}{n_1 \, \Delta NB_1}$$
-is the critical ratio $k_1/k_2$ at which the conclusion changes: when
-$k_1 > k_2$, population net benefit and utility favour different strategies if
-$k_1/k_2 > K$ (and if $k_1/k_2 < K$ when $k_1 < k_2$). Like the E-value for
+is the critical ratio $k_1/k_2$ at which the conclusion changes. The
+population difference in net benefit has the sign of $\Delta NB_1 (1 - K)$, and
+the population difference in utility that of $\Delta NB_1 (k_1/k_2 - K)$, so the
+two favour different strategies exactly when $K$ lies between 1 and $k_1/k_2$:
+if $K > 1$, when $k_1/k_2 > K$; if $K < 1$, when $k_1/k_2 < K$. Like the E-value for
 unmeasured confounding, it measures how robust the population-level conclusion
 is [@wang2026].
 

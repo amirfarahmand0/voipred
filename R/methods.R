@@ -180,7 +180,7 @@ summary.voipred_nb <- function(object, thresholds = NULL,
   if (!is.null(object$subgroups)) {
     chk <- subgroup_check(object, comparator = comparator, k = k, shares = shares)
     st <- chk$table
-    st <- scale_cols(st, grep("^diff_NB_", names(st), value = TRUE), per)
+    st <- scale_cols(st, grep("^diff_NB_|^diff_utility", names(st), value = TRUE), per)
     zs <- unique(st$threshold)[select_rows(unique(st$threshold), thresholds)]
     st <- st[vapply(st$threshold, function(t) any(abs(t - zs) < 1e-9), logical(1)), ,
              drop = FALSE]

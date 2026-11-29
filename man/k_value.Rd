@@ -30,9 +30,13 @@ benefit (e.g. published values), without patient data: the critical ratio
 false negative (\eqn{a - c}) at which population-level net benefit and
 population utility start to favour different strategies,
 \deqn{K = -\frac{n_2 \Delta NB_2}{n_1 \Delta NB_1}.}
-It is defined when the two \eqn{\Delta NB} have opposite signs. When
-\eqn{k_1 > k_2}, population net benefit and utility favour different
-strategies if \eqn{k_1/k_2 > K}; when \eqn{k_1 < k_2}, if \eqn{k_1/k_2 < K}.
+It is defined when the two \eqn{\Delta NB} have opposite signs. The
+population difference in net benefit has the sign of
+\eqn{\Delta NB_1 (1 - K)} and the population difference in utility that of
+\eqn{\Delta NB_1 (k_1/k_2 - K)}, so population net benefit and population
+utility favour different strategies exactly when \eqn{K} lies between 1 and
+\eqn{k_1/k_2}: if \eqn{K > 1}, when \eqn{k_1/k_2 > K}; if \eqn{K < 1}, when
+\eqn{k_1/k_2 < K}.
 With patient data, \code{summary()} of a result of \code{\link[=nb_val]{nb_val()}} with \code{subgroup}
 gives the same check at every threshold.
 }

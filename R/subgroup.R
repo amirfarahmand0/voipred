@@ -77,15 +77,25 @@ outcome_object <- function(outcome, data) {
 # threshold, model and subgroup.
 subgroup_results <- function(g, data, y, P, labels, thresholds, horizon, cause, censoring,
                              cws, w, prior, interval, n_sim, parent) {
+  # the warnings of each subgroup's own estimate (e.g. no treated patient
+  # followed up to the horizon at some thresholds, or credible intervals that
+  # could not be computed), given once with the subgroup's name; those about
+  # the whole sample (credible intervals in general, the censoring weights)
+  # are given once by nb_val() itself
+  seen <- character()
+  whole_sample <- "^Credible intervals show|cIPCW weight|censoring probabilit"
   results <- lapply(levels(g), function(lev) {
     i <- which(g == lev)
     risks <- stats::setNames(lapply(seq_along(labels), function(m) unname(P[i, m])), labels)
     cip <- if (censoring == "cipcw")
       cipcw_control(weight_event = cws$weight_event[i], weight_horizon = cws$weight_horizon[i],
                     min_prob = NULL)
-    # the warnings (credible intervals, follow-up) are those of the whole sample
-    quiet <- function(expr) withCallingHandlers(expr, warning = function(cnd)
-      invokeRestart("muffleWarning"))
+    quiet <- function(expr) withCallingHandlers(expr, warning = function(cnd) {
+      msg <- conditionMessage(cnd)
+      if (!grepl(whole_sample, msg))
+        seen <<- unique(c(seen, paste0("Subgroup \"", lev, "\": ", msg)))
+      invokeRestart("muffleWarning")
+    })
     r <- quiet(nb_val(data = data[i, , drop = FALSE], predicted_risk = risks, outcome = y[i],
                       thresholds = thresholds, horizon = horizon, cause = cause, cipcw = cip,
                       weights = if (!is.null(w)) w[i], prior = prior))
@@ -99,6 +109,7 @@ subgroup_results <- function(g, data, y, P, labels, thresholds, horizon, cause, 
     r
   })
   names(results) <- levels(g)
+  for (msg in seen) warning(msg, call. = FALSE)
   est <- do.call(rbind, lapply(levels(g), function(lev) {
     e <- results[[lev]]$estimates
     i <- which(g == lev)
@@ -249,10 +260,17 @@ subgroup_lines <- function(chk) {
     o <- order(t$threshold)
     opp <- !is.na(t$signs) & t$signs == "opposite"
     who <- if (length(unique(tab$model)) > 1) paste0(m, ": ") else ""
+    miss <- is.na(t$signs)
+    if (any(miss))
+      lines <- c(lines, paste0(who, "the subgroup differences cannot be estimated at ",
+                               segments_of(t$threshold[o], miss[o]), " (a subgroup's net ",
+                               "benefit is NA there)"))
     if (!any(opp)) {
-      lines <- c(lines, paste0(who, "the subgroup differences in net benefit have the same sign at every ",
-                               "threshold, so differences in a - c between subgroups ",
-                               "cannot change the population conclusion"))
+      lines <- c(lines, paste0(who, "the subgroup differences in net benefit have the same sign at ",
+                               if (any(miss)) "every other threshold" else "every threshold",
+                               ", so differences in a - c between subgroups ",
+                               "cannot change the population conclusion",
+                               if (any(miss)) " there"))
       next
     }
     lines <- c(lines, paste0(who, "opposite signs at ", segments_of(t$threshold[o], opp[o])))
@@ -282,9 +300,13 @@ subgroup_lines <- function(chk) {
 #' false negative (\eqn{a - c}) at which population-level net benefit and
 #' population utility start to favour different strategies,
 #' \deqn{K = -\frac{n_2 \Delta NB_2}{n_1 \Delta NB_1}.}
-#' It is defined when the two \eqn{\Delta NB} have opposite signs. When
-#' \eqn{k_1 > k_2}, population net benefit and utility favour different
-#' strategies if \eqn{k_1/k_2 > K}; when \eqn{k_1 < k_2}, if \eqn{k_1/k_2 < K}.
+#' It is defined when the two \eqn{\Delta NB} have opposite signs. The
+#' population difference in net benefit has the sign of
+#' \eqn{\Delta NB_1 (1 - K)} and the population difference in utility that of
+#' \eqn{\Delta NB_1 (k_1/k_2 - K)}, so population net benefit and population
+#' utility favour different strategies exactly when \eqn{K} lies between 1 and
+#' \eqn{k_1/k_2}: if \eqn{K > 1}, when \eqn{k_1/k_2 > K}; if \eqn{K < 1}, when
+#' \eqn{k_1/k_2 < K}.
 #' With patient data, `summary()` of a result of [nb_val()] with `subgroup`
 #' gives the same check at every threshold.
 #'
@@ -349,9 +371,18 @@ print.voipred_k_value <- function(x, ...) {
     return(invisible(x))
   }
   cat("K-value (k_", lev[1], " / k_", lev[2], "): ", fmt_num(x$K), "\n", sep = "")
-  cat("Population NB and population utility favour different strategies if k_", lev[1],
-      " / k_", lev[2], " is beyond ", fmt_num(x$K), " (above it when k_", lev[1], " > k_",
-      lev[2], ", below it when k_", lev[1], " < k_", lev[2], ").\n", sep = "")
+  # population delta NB has the sign of diff_nb[1] (1 - K), population delta
+  # utility that of diff_nb[1] (k_1/k_2 - K): they disagree exactly when K lies
+  # between 1 and k_1/k_2
+  ratio <- paste0("k_", lev[1], " / k_", lev[2])
+  if (abs(x$K - 1) < 1e-12) {
+    cat("The population difference in net benefit is 0 (K = 1): population NB is ",
+        "indifferent, and population utility decides.\n", sep = "")
+  } else {
+    cat("Population NB and population utility favour different strategies if ", ratio,
+        " is ", if (x$K > 1) "above " else "below ", fmt_num(x$K), " (the K-value lies ",
+        "between 1 and ", ratio, ").\n", sep = "")
+  }
   if (!is.null(x$k)) {
     r <- unname(x$k[1] / x$k[2])
     cat("With k: k_", lev[1], " / k_", lev[2], " = ", fmt_num(r), ", so population NB and ",

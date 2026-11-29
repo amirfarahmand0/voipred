@@ -224,3 +224,75 @@ test_that("the EVPI and EVSI headers list every strategy", {
   set.seed(9)
   expect_output(print(evpi(r, n_sim = 20)), "^EVPI: Full, Age, Treat All, Treat None;")
 })
+
+test_that("per scales diff_utility like the diff_NB columns", {
+  cs <- sg_case()
+  k <- c(`under 65` = 0.3, `65 and over` = 0.2)
+  a <- summary(cs$res, thresholds = c(0.05, 0.1), comparator = "best default", k = k)$subgroups$table
+  b <- summary(cs$res, thresholds = c(0.05, 0.1), comparator = "best default", k = k,
+               per = 100)$subgroups$table
+  expect_equal(b$diff_utility, a$diff_utility * 100)
+  expect_equal(b$`diff_NB_under 65`, a$`diff_NB_under 65` * 100)
+  kr <- list(`under 65` = c(0.2, 0.4), `65 and over` = c(0.1, 0.3))
+  a2 <- summary(cs$res, thresholds = 0.05, k = kr)$subgroups$table
+  b2 <- summary(cs$res, thresholds = 0.05, k = kr, per = 100)$subgroups$table
+  expect_equal(b2$diff_utility_lower, a2$diff_utility_lower * 100)
+  expect_equal(b2$diff_utility_upper, a2$diff_utility_upper * 100)
+  expect_equal(b2$consistent, a2$consistent)
+})
+
+test_that("the K-value rule: different strategies exactly when K lies between 1 and k1/k2", {
+  # K < 1 (the population favours the model): different only if k1/k2 < K
+  d <- c(A = 0.03144, B = -0.001914)
+  s <- c(A = 0.61, B = 0.39)
+  kv <- k_value(d, shares = s, k = c(A = 0.3, B = 0.2))
+  expect_lt(kv$K, 1)
+  expect_true(kv$consistent)
+  expect_output(print(kv), "different strategies if k_A / k_B is below 0.03892")
+  expect_false(k_value(d, shares = s, k = c(A = 0.01, B = 1))$consistent)
+  # K > 1 (SCORE2): different if k1/k2 > K
+  expect_output(print(k_value(c(Men = -0.0016, Women = 0.00345))),
+                "different strategies if k_Men / k_Women is above 2.156")
+  # the rule agrees with the direct comparison of the two weighted sums
+  set.seed(1)
+  for (b in 1:300) {
+    dd <- c(A = runif(1, -0.05, 0.05), B = 0)
+    dd["B"] <- -sign(dd["A"]) * runif(1, 0.001, 0.05)
+    sh <- c(A = runif(1, 0.1, 0.9), B = 0)
+    sh["B"] <- 1 - sh["A"]
+    kk <- c(A = runif(1, 0.05, 1), B = runif(1, 0.05, 1))
+    x <- k_value(dd, shares = sh, k = kk)
+    r <- unname(kk["A"] / kk["B"])
+    between <- (x$K - 1) * (x$K - r) < 0          # K strictly between 1 and r
+    expect_equal(!x$consistent, between)
+    expect_equal(x$consistent,
+                 sign(sum(sh * dd)) == sign(sum(sh * kk * dd)))
+  }
+})
+
+test_that("a subgroup's own warnings are given, with its name", {
+  set.seed(3)
+  n <- 400
+  d <- data.frame(g = rep(c("A", "B"), each = n / 2), p = runif(n, 0.05, 0.6))
+  d$time <- rexp(n, 0.15)
+  d$status <- rbinom(n, 1, 0.7)
+  # in subgroup B, every patient with a risk of 0.35 or more is censored early
+  hi_b <- d$g == "B" & d$p >= 0.35
+  d$time[hi_b] <- runif(sum(hi_b), 0.1, 1)
+  d$status[hi_b] <- 0
+  w <- NULL
+  res <- withCallingHandlers(
+    nb_val(d, "p", ~ survival::Surv(time, status), horizon = 3, thresholds = c(0.2, 0.4, 0.5),
+           subgroup = "g"),
+    warning = function(cnd) {
+      w <<- c(w, conditionMessage(cnd))
+      invokeRestart("muffleWarning")
+    })
+  expect_true(any(grepl("^Subgroup \"B\": ", w)))
+  expect_false(any(grepl("^Subgroup \"A\": ", w)))
+  e <- res$subgroups$estimates
+  expect_true(all(is.na(e$NB_model[e$subgroup == "B" & e$threshold >= 0.4])))
+  lines <- summary(res, comparator = "Treat None")$subgroups$lines
+  expect_match(paste(lines, collapse = " "), "cannot be estimated at 0.4-0.5")
+  expect_false(any(grepl("same sign at every threshold", lines)))
+})
