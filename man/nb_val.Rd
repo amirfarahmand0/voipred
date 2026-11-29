@@ -154,11 +154,12 @@ longer). \code{delta_NB} is computed within each draw, so its interval
 follows the correlation of the model and treat all on the same patients.
 \code{print()}, \code{summary()} and \code{as.data.frame()} then show them, and
 \code{plot(bands = TRUE)} draws them as bands. The draws are random: call \code{\link[=set.seed]{set.seed()}} first to reproduce
-them. Credible intervals show the uncertainty of each net benefit on its
-own, which is not a good measure of the uncertainty that matters for
-choosing a strategy, so \code{nb_val()} and every method that shows them warn
-and recommend value-of-information analysis (\code{\link[=evpi]{evpi()}}, with P(useful)
-and P(best)) instead.}
+them. Overlapping credible intervals, or intervals including 0, are not
+appropriate criteria for rejecting a model: decisions should be guided by
+the expected net benefit regardless of uncertainty, and the value of
+further research to confirm a model's or strategy's superiority is
+informed by EVPI and EVSI (\code{\link[=evpi]{evpi()}}, \code{\link[=evsi]{evsi()}}). \code{nb_val()} and every
+method that shows the intervals give a warning saying so.}
 
 \item{n_sim}{Number of draws for \code{interval}. Default 1000.}
 }
@@ -361,9 +362,17 @@ strategies (Step 3; for more than two subgroups, \code{k} can be ranges).
 \code{plot(type = "subgroups")} draws the subgroup differences in net benefit, and
 \code{plot(type = "region")} the inconsistency region of Wang et al. at one
 threshold. \code{\link[=k_value]{k_value()}} computes the K-value from published values. The
-result then has \code{subgroups} (the subgroups and their net benefit), and
+result then has \code{subgroups}: the subgroups, their net benefit, and in
+\verb{$subgroups$results} a complete result for each subgroup, on which every
+method works (e.g. \code{summary(res$subgroups$results[["male"]])}).
 \code{as.data.frame()} has a \code{subgroup} column (\code{"All"} for the whole sample).
-Credible intervals are not available with subgroups.
+With \code{interval}, each subgroup also gets its credible intervals (in
+\code{as.data.frame()}). \code{\link[=evpi]{evpi()}} and \code{\link[=evsi]{evsi()}} of a result with subgroups also give
+EVPI and EVSI within each subgroup, to inform further validation in specific
+subgroups (e.g. whether a model's benefit is as certain in a minority group as
+in the majority); within-subgroup EVPI and EVSI remain valid when population
+net benefit and population utility disagree. With cIPCW, the draws refit the
+censoring model on the whole sample, as for the subgroups' estimates.
 
 \strong{Predicting the risks from a model (optional).} Instead of the risks,
 the fitted model can be given as \code{predicted_risk} (e.g.

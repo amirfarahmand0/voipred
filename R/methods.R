@@ -28,9 +28,12 @@
 #' @param object,x A result of [nb_val()].
 #' @param comparator,k,shares For a result with subgroups (`nb_val(subgroup =
 #'   )`, see "Subgroups" in [nb_val()]): the comparator of the subgroup
-#'   differences in net benefit, `"Treat All"` (default), `"Treat None"`,
+#'   differences in net benefit, the same strategy in every subgroup. Default
+#'   (`NULL`): the default strategy (treat all or treat none) that is best in the
+#'   whole sample at most of the thresholds, treat none on a tie, the same at
+#'   every threshold (`summary()` says which); or `"Treat All"`, `"Treat None"`,
 #'   `"best default"` (treat all or treat none, whichever is better in the whole
-#'   sample at the threshold) or another model; `k`, the incremental utility of a
+#'   sample at each threshold) or another model; `k`, the incremental utility of a
 #'   true positive relative to a false negative (\eqn{a - c}) in each subgroup,
 #'   e.g. the relative risk reduction of the treatment: values named by
 #'   subgroup, e.g. `c(male = 0.28, female = 0.15)`, or (any number of
@@ -141,7 +144,7 @@ ci_text <- function(lo, hi, ref) {
 #' @export
 summary.voipred_nb <- function(object, thresholds = NULL,
                                per = getOption("voipred.per", 1),
-                               comparator = "Treat All", k = NULL, shares = NULL, ...) {
+                               comparator = NULL, k = NULL, shares = NULL, ...) {
   per <- check_per(per)
   if (is.null(object$subgroups) && (!missing(comparator) || !is.null(k) || !is.null(shares)))
     stop("`comparator`, `k` and `shares` are for subgroups: compute the result with ",
@@ -213,16 +216,16 @@ as.data.frame.voipred_nb <- function(x, row.names = NULL, optional = FALSE,
   if (!is.null(x$interval)) interval_warning()
   e <- x$estimates
   if (!is.null(x$subgroups)) {
-    # the whole sample ("All") and each subgroup, with its own delta NB
-    s <- x$subgroups$estimates
-    s$delta_NB <- s$NB_model - pmax(s$NB_all, 0)
-    s$net_FP_avoided <- net_fp_avoided(s$NB_model, s$NB_all, s$threshold)
-    e$subgroup <- "All"
-    e$n <- if (is.null(x$weights)) x$outcome$n else sum(x$weights)
-    cols <- c("threshold", "model", "subgroup", "n", "NB_model", "NB_all", "NB_none",
-              "delta_NB", "net_FP_avoided")
-    e <- rbind(e[, cols], s[, cols])
-    e$subgroup <- factor(e$subgroup, levels = c("All", levels(x$subgroups$group)))
+    # the whole sample ("All") and each subgroup (its own complete result, with
+    # its delta NB and, with `interval`, its credible intervals)
+    sg <- x$subgroups
+    n_of <- function(r) if (is.null(r$weights)) r$outcome$n else sum(r$weights)
+    parts <- c(list(All = x), sg$results)
+    e <- do.call(rbind, lapply(names(parts), function(nm) {
+      d <- parts[[nm]]$estimates
+      cbind(d[, 1:2], subgroup = nm, n = n_of(parts[[nm]]), d[, -(1:2), drop = FALSE])
+    }))
+    e$subgroup <- factor(e$subgroup, levels = c("All", levels(sg$group)))
     rownames(e) <- NULL
   }
   add_per_cols(e, nb_cols, per)
@@ -323,6 +326,7 @@ print.voipred_evpi <- function(x, n = 10, per = getOption("voipred.per", 1),
              "use summary() or as.data.frame()")
   if (!is.null(x$p_best))
     cat("# From the same draws: P(useful) in $p_useful, P(best) in $p_best\n")
+  voi_subgroup_note(x, "EVPI")
   invisible(x)
 }
 
@@ -346,7 +350,10 @@ summary.voipred_evpi <- function(object, thresholds = NULL,
   tab <- data.frame(threshold = e$threshold, EVPI = e$EVPI * per, rEVPI = e$rEVPI)
   rows <- select_rows(e$threshold, thresholds)
   structure(list(header = voi_header("EVPI", object, per, unit), lines = line,
-                 table = tab[rows, , drop = FALSE], all_rows = is.null(thresholds)),
+                 table = tab[rows, , drop = FALSE], all_rows = is.null(thresholds),
+                 subgroups = voi_subgroup_summary(object, function(r)
+                   summary.voipred_evpi(r, thresholds = thresholds, per = per, unit = unit),
+                   "EVPI")),
             class = "summary.voipred_evpi")
 }
 
@@ -360,6 +367,7 @@ print.voipred_evsi <- function(x, n = 10, per = getOption("voipred.per", 1),
   e <- fp_units(by_threshold(x$estimates, "future_n", x$future_n), c("EVSI", "EVPI"), unit)
   print_rows(scale_cols(e, c("EVSI", "EVPI"), per), n,
              "use summary() or as.data.frame()", per_threshold = TRUE)
+  voi_subgroup_note(x, "EVSI")
   invisible(x)
 }
 
@@ -380,7 +388,11 @@ summary.voipred_evsi <- function(object, thresholds = NULL,
                  lines = if (is.null(thresholds))
                    "EVSI / EVPI at the thresholds with the largest EVPI:"
                  else "EVSI / EVPI at the chosen thresholds:",
-                 table = share, all_rows = FALSE, given = !is.null(thresholds)),
+                 table = share, all_rows = FALSE, given = !is.null(thresholds),
+                 # in the subgroups, at the same thresholds
+                 subgroups = voi_subgroup_summary(object, function(r)
+                   summary.voipred_evsi(r, thresholds = zs, per = per, unit = unit),
+                   "EVSI")),
             class = "summary.voipred_evsi")
 }
 
@@ -469,9 +481,27 @@ as.data.frame.voipred_evpi <- function(x, row.names = NULL, optional = FALSE,
                                        per = getOption("voipred.per", 1),
                                        unit = c("tp", "fp_avoided"), ...) {
   unit <- check_unit(unit)
-  e <- x$estimates
-  if (unit == "fp_avoided") e$EVPI_fp_avoided <- fp_units(e, "EVPI", "fp_avoided")$EVPI
-  add_per_cols(e, c("ENB_current", "ENB_perfect", "EVPI", "EVPI_fp_avoided"), check_per(per))
+  per <- check_per(per)
+  one <- function(r) {
+    e <- r$estimates
+    if (unit == "fp_avoided") e$EVPI_fp_avoided <- fp_units(e, "EVPI", "fp_avoided")$EVPI
+    add_per_cols(e, c("ENB_current", "ENB_perfect", "EVPI", "EVPI_fp_avoided"), per)
+  }
+  with_subgroups(x, one)
+}
+
+# as.data.frame() of EVPI or EVSI: with subgroups, the whole sample ("All")
+# and each subgroup, with a `subgroup` column after the threshold.
+with_subgroups <- function(x, one) {
+  if (is.null(x$subgroups)) return(one(x))
+  parts <- c(list(All = x), x$subgroups$results)
+  e <- do.call(rbind, lapply(names(parts), function(nm) {
+    d <- one(parts[[nm]])
+    cbind(d[, 1, drop = FALSE], subgroup = nm, d[, -1, drop = FALSE])
+  }))
+  e$subgroup <- factor(e$subgroup, levels = names(parts))
+  rownames(e) <- NULL
+  e
 }
 
 #' @rdname summary.voipred_voi
@@ -480,13 +510,17 @@ as.data.frame.voipred_evsi <- function(x, row.names = NULL, optional = FALSE,
                                        per = getOption("voipred.per", 1),
                                        unit = c("tp", "fp_avoided"), ...) {
   unit <- check_unit(unit)
-  e <- x$estimates
-  if (unit == "fp_avoided") {
-    f <- fp_units(e, c("EVSI", "EVPI"), "fp_avoided")
-    e$EVSI_fp_avoided <- f$EVSI
-    e$EVPI_fp_avoided <- f$EVPI
+  per <- check_per(per)
+  one <- function(r) {
+    e <- r$estimates
+    if (unit == "fp_avoided") {
+      f <- fp_units(e, c("EVSI", "EVPI"), "fp_avoided")
+      e$EVSI_fp_avoided <- f$EVSI
+      e$EVPI_fp_avoided <- f$EVPI
+    }
+    add_per_cols(e, c("EVSI", "EVPI", "EVSI_fp_avoided", "EVPI_fp_avoided"), per)
   }
-  add_per_cols(e, c("EVSI", "EVPI", "EVSI_fp_avoided", "EVPI_fp_avoided"), check_per(per))
+  with_subgroups(x, one)
 }
 
 #' @rdname summary.voipred_voi
@@ -516,8 +550,12 @@ nb_cols <- c("NB_model", "NB_model_lower", "NB_model_upper", "NB_all", "NB_all_l
              "net_FP_avoided", "net_FP_avoided_lower", "net_FP_avoided_upper")
 
 per_text <- function(per)
-  paste0("per ", format(per, big.mark = ",", scientific = FALSE, trim = TRUE),
-         if (per == 1) " patient" else " patients")
+  if (per == 1) "per patient" else
+    paste0("per ", format(per, big.mark = ",", scientific = FALSE, trim = TRUE), " patients")
+
+# The unit of EVPI and EVSI in labels.
+unit_text <- function(unit)
+  if (identical(unit, "fp_avoided")) "net false positives avoided" else "net true positives"
 
 check_unit <- function(unit) {
   if (identical(unit, c("tp", "fp_avoided"))) return("tp")
@@ -590,7 +628,9 @@ censoring_text <- function(x) {
 # The first line of print() and summary() of the value-of-information results.
 voi_header <- function(what, x, per = 1, unit = "tp") {
   evsi <- what == "EVSI"
-  first <- paste0(what, ": ", paste(x$models, collapse = ", "), "; ",
+  # the strategies compared: the models, treat all and treat none
+  first <- paste0(what, ": ", paste(c(x$models, "Treat All", "Treat None"), collapse = ", "),
+                  "; ",
                   outcome_text(x$outcome, if (isTRUE(x$case_weights)) TRUE),
                   if (!is.null(x$censoring)) paste0(", censoring ", x$censoring),
                   if (!evsi) paste0(", prior ", prior_text(x$prior)), ", ",
@@ -627,7 +667,40 @@ print_voi_summary <- function(x, n, per_threshold = FALSE) {
   cat("\n")
   print_rows(x$table, if (x$all_rows) n else Inf, "summary(x, thresholds = ) to choose",
              per_threshold = per_threshold)
+  if (!is.null(x$subgroups)) {
+    cat("\n", paste(x$subgroups$lines, collapse = "\n"), "\n\n", sep = "")
+    print_rows(x$subgroups$table, if (x$all_rows) n else Inf,
+               "summary(x, thresholds = ) to choose", per_threshold = TRUE)
+  }
   invisible(x)
+}
+
+# The part of summary() of EVPI or EVSI about the subgroups: a line for each
+# subgroup and one table, with a `subgroup` column (NULL without subgroups).
+voi_subgroup_summary <- function(object, summarise, what) {
+  sg <- object$subgroups
+  if (is.null(sg)) return(NULL)
+  sums <- lapply(sg$results, summarise)
+  lines <- c(paste0(what, " within each subgroup (", sg$variable, "), each from its own ",
+                    "data and draws:"),
+             if (what == "EVPI")
+               paste0("  ", names(sums), ": ", vapply(sums, function(s) s$lines[1], "")))
+  tab <- do.call(rbind, lapply(names(sums), function(nm) {
+    t <- sums[[nm]]$table
+    cbind(t[, 1, drop = FALSE], subgroup = nm, t[, -1, drop = FALSE])
+  }))
+  tab <- tab[order(tab$threshold, match(tab$subgroup, names(sums))), , drop = FALSE]
+  rownames(tab) <- NULL
+  list(lines = lines, table = tab)
+}
+
+# The subgroups line of print() of EVPI and EVSI.
+voi_subgroup_note <- function(x, what) {
+  if (!is.null(x$subgroups))
+    cat("# Subgroups (", x$subgroups$variable, "): ",
+        paste(names(x$subgroups$results), collapse = ", "), "; summary() shows ", what,
+        " in each, as.data.frame() has them, and each subgroup's result is in ",
+        "$subgroups$results\n", sep = "")
 }
 
 # Print the first n rows of a table (per_threshold: the rows of the first n

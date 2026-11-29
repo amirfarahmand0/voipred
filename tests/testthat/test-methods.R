@@ -118,7 +118,8 @@ test_that("the value-of-information results are lists with print(), summary() an
     expect_identical(as.data.frame(x), x$estimates)
     out <- capture.output(print(x))
     # EVSI states the prior on its own lines (before and after the future study)
-    expect_match(out[1], paste0(paste(models, collapse = ", "), "; binary, n = 500, ",
+    expect_match(out[1], paste0(paste(c(models, "Treat All", "Treat None"), collapse = ", "),
+                                "; binary, n = 500, ",
                                 if (!inherits(x, "voipred_evsi"))
                                   "prior improper Beta\\(0, 0\\), ",
                                 "200 posterior draws$"))
@@ -191,7 +192,7 @@ test_that("the value-of-information results are lists with print(), summary() an
   ek <- evpi(k, n_sim = 20)
   expect_equal(ek$draws, "Bayesian bootstrap")
   expect_match(capture.output(print(ek))[1],
-               paste0("^EVPI: Cox; survival, horizon 5, n = 1482, censoring KM, prior improper ",
+               paste0("^EVPI: Cox, Treat All, Treat None; survival, horizon 5, n = 1482, censoring KM, prior improper ",
                       "Beta\\(0, 0\\), 20 Bayesian bootstrap draws$"))
   # the same parts as the header of nb_val(): the censoring method and the prior
   cens <- survival::coxph(survival::Surv(dtimey, death == 0) ~ age + nodes, data = sv$val)

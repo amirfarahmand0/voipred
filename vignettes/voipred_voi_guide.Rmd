@@ -240,10 +240,10 @@ are the Bayesian bootstrap.
 
 The same draws give the credible intervals of the net benefit, with
 `nb_val(..., interval = 0.95)` (see "Credible intervals" in the net benefit
-guide). Intervals show the uncertainty of each net benefit on its own; for
-deciding which strategy to use, the measures of this guide (EVPI, P(useful)
-and P(best)) are the relevant ones, so `nb_val()` warns when intervals are
-used and recommends them.
+guide). Overlapping intervals, or intervals including 0, are not appropriate
+criteria for rejecting a model: the strategy with the highest expected net
+benefit should be chosen, and the value of further research to confirm it is
+informed by EVPI and EVSI, so `nb_val()` warns when intervals are used.
 
 When models are compared, all of them are evaluated on the same patients
 within each draw, so their correlation is preserved. With cIPCW the censoring
@@ -406,7 +406,18 @@ benefit from not knowing which strategy is best, in net true positives per
 patient. The relative EVPI compares the gain from perfect information with
 the gain from using the model(s), both over the best default strategy; 1.2
 means perfect information would give 20% more net benefit than using the
-best model now. EVPI is the result `e` itself.
+best model now. EVPI itself has the same interpretation at every threshold
+(0.002 is 2 net true positives per 1,000 patients); relative EVPI puts it in
+perspective, so a given relative EVPI is a different number of net true
+positives at different thresholds. EVPI is the result `e` itself.
+
+**Subgroups.** For a result of `nb_val()` with `subgroup`, `evpi()` and
+`evsi()` also give EVPI and EVSI within each subgroup (in
+`$subgroups$results`, in `summary()` and, with a `subgroup` column, in
+`as.data.frame()`; `plot(e, subgroups = TRUE)` and `plot(o, subgroup = )` draw
+them), to inform further validation in specific subgroups. **Smoothing.**
+`plot(..., smooth = TRUE)` smooths the curves over the thresholds (off by
+default).
 
 **`print()`** gives the header and EVPI and relative EVPI at the first
 thresholds:

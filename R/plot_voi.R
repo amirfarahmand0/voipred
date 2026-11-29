@@ -32,6 +32,16 @@
 #'   expressed per. Default 1 (per patient); e.g. `per = 100000`, and the y
 #'   axis says "(per 100,000 patients)". Relative EVPI, P(useful) and P(best)
 #'   have no unit. The default can be set with `options(voipred.per = )`.
+#' @param smooth `FALSE` (default): the curves as estimated. `TRUE`: curves
+#'   smoothed over the thresholds with LOESS (span 0.25), as recommended by
+#'   Vickers et al. to smooth out statistical noise; or a number between 0 and
+#'   1, the LOESS span. Each curve stays within the range of its values (EVPI
+#'   non-negative, probabilities within 0 and 1); treat all and treat none are
+#'   not smoothed. The jagged curves can also be informative, so the default is
+#'   not to smooth.
+#' @param subgroups For a result of [evpi()] of a result of [nb_val()] with
+#'   `subgroup`: `TRUE` draws the EVPI (or relative EVPI) of the whole sample
+#'   and of each subgroup together. Default `FALSE`: the whole sample.
 #' @param interactive `TRUE` for an interactive plot (needs the plotly
 #'   package). Default `FALSE`.
 #' @return A ggplot object, or a plotly widget with `interactive = TRUE`.
@@ -56,11 +66,32 @@
 plot.voipred_evpi <- function(x, ..., type = c("evpi", "relative", "p_useful", "p_best"),
                               labels = NULL, colors = NULL,
                               per = getOption("voipred.per", 1), unit = c("tp", "fp_avoided"),
-                              interactive = FALSE) {
+                              subgroups = FALSE, smooth = FALSE, interactive = FALSE) {
+  span <- check_smooth(smooth)
   type <- match.arg(type)
   check_interactive(interactive)
   per <- check_per(per)
   unit <- check_unit(unit)
+  if (!is.logical(subgroups) || length(subgroups) != 1 || is.na(subgroups))
+    stop("`subgroups` must be TRUE or FALSE.", call. = FALSE)
+  if (subgroups) {
+    # EVPI (or relative EVPI) of the whole sample and of each subgroup
+    if (is.null(x$subgroups))
+      stop("`subgroups = TRUE` needs a result of evpi() for a result of nb_val() with ",
+           "`subgroup`.", call. = FALSE)
+    if (length(list(...)) || !is.null(labels))
+      stop("With `subgroups = TRUE`, give one result of evpi(), without `labels`.",
+           call. = FALSE)
+    if (type %in% c("p_useful", "p_best"))
+      stop("`subgroups = TRUE` is for type = \"evpi\" or \"relative\". For a subgroup's ",
+           type, ", plot its result: plot(e$subgroups$results[[\"<subgroup>\"]], type = \"",
+           type, "\").", call. = FALSE)
+    parts <- c(list(x), unname(x$subgroups$results))
+    return(do.call(plot.voipred_evpi,
+                   c(parts, list(type = type, labels = c("All", names(x$subgroups$results)),
+                                 colors = colors, per = per, unit = unit,
+                                 smooth = smooth, interactive = interactive))))
+  }
   if (type %in% c("p_useful", "p_best")) {
     # P(useful) or P(best) from the draws of evpi()
     if (length(list(...)))
@@ -72,11 +103,13 @@ plot.voipred_evpi <- function(x, ..., type = c("evpi", "relative", "p_useful", "
       stop("This result of evpi() has no ", type, ": it was made by an older version of ",
            "voipred; run evpi() again.", call. = FALSE)
     return(if (type == "p_useful")
-             plot(obj, labels = labels, colors = colors, interactive = interactive)
-           else plot(obj, colors = colors, interactive = interactive))
+             plot(obj, labels = labels, colors = colors, smooth = smooth,
+                  interactive = interactive)
+           else plot(obj, colors = colors, smooth = smooth, interactive = interactive))
   }
   res <- collect_results(x, list(...), labels, "voipred_evpi", "evpi()", "plot()",
-                         "`type`, `labels`, `colors`, `per`, `unit` and `interactive`", "EVPI")
+                         "`type`, `labels`, `colors`, `per`, `unit`, `subgroups`, `smooth` and `interactive`",
+                         "EVPI")
   col <- if (type == "evpi") "EVPI" else "rEVPI"
   d <- do.call(rbind, Map(function(r, l) {
                             e <- if (type == "evpi") fp_units(r$estimates, "EVPI", unit)
@@ -90,12 +123,9 @@ plot.voipred_evpi <- function(x, ..., type = c("evpi", "relative", "p_useful", "
                  if (type == "evpi") "EVPI" else "Relative EVPI",
                  hline = if (type == "relative") 1, fmt = if (type == "evpi") ".5f" else ".3f")
   # EVPI per `per` patients; relative EVPI has no unit
-  if (type == "evpi") {
-    lab <- if (unit == "fp_avoided") "EVPI (net false positives avoided)" else "EVPI"
-    sp <- scale_spec(sp, per, lab)
-    if (per == 1) sp$ylab <- sp$ylab_text <- lab
-  }
-  render_plot(recolor(list(sp), colors, names(res), "result"), interactive)
+  if (type == "evpi")
+    sp <- scale_spec(sp, per, "EVPI", units = unit_text(unit))
+  render_plot(recolor(list(smooth_spec(sp, span)), colors, names(res), "result"), interactive)
 }
 
 #' Plot the expected value of sample information
@@ -123,6 +153,9 @@ plot.voipred_evpi <- function(x, ..., type = c("evpi", "relative", "p_useful", "
 #'   expressed per. Default 1 (per patient); e.g. `per = 100000`, and the y
 #'   axis says "(per 100,000 patients)". The default can be set with
 #'   `options(voipred.per = )`.
+#' @param subgroup For a result of [evsi()] of a result of [nb_val()] with
+#'   `subgroup`: the name of a subgroup, to draw its EVSI (a future study of
+#'   patients of that subgroup). Default `NULL`: the whole sample.
 #' @param interactive `TRUE` for an interactive plot (needs the plotly
 #'   package). Default `FALSE`.
 #' @return A ggplot object, or a plotly widget with `interactive = TRUE`.
@@ -144,14 +177,27 @@ plot.voipred_evpi <- function(x, ..., type = c("evpi", "relative", "p_useful", "
 #' @export
 plot.voipred_evsi <- function(x, ..., thresholds = NULL, colors = NULL,
                               per = getOption("voipred.per", 1), unit = c("tp", "fp_avoided"),
-                              interactive = FALSE) {
+                              subgroup = NULL, interactive = FALSE) {
   check_interactive(interactive)
   per <- check_per(per)
   unit <- check_unit(unit)
-  check_no_dots(list(...), "plot()", "`thresholds`, `colors`, `per`, `unit` and `interactive`")
+  check_no_dots(list(...), "plot()",
+                "`thresholds`, `colors`, `per`, `unit`, `subgroup` and `interactive`")
+  if (!is.null(subgroup)) {
+    # the EVSI of one subgroup (a future study of patients of that subgroup)
+    if (is.null(x$subgroups))
+      stop("`subgroup` needs a result of evsi() for a result of nb_val() with `subgroup`.",
+           call. = FALSE)
+    lev <- names(x$subgroups$results)
+    if (!is.character(subgroup) || length(subgroup) != 1 || !subgroup %in% lev)
+      stop("`subgroup` must be one of ", paste0("\"", lev, "\"", collapse = ", "), ".",
+           call. = FALSE)
+    x <- x$subgroups$results[[subgroup]]
+  }
   o <- fp_units(x$estimates, c("EVSI", "EVPI"), unit)
   zs <- pick_thresholds(x, thresholds, n_default = 4, max_all = 5)
-  lev <- paste0("Threshold ", format(100 * zs, trim = TRUE), "%")
+  lev <- paste0(if (!is.null(subgroup)) paste0(subgroup, ", "), "Threshold ",
+                format(100 * zs, trim = TRUE), "%")
   ns <- sort(unique(o$future_n))
   d <- do.call(rbind, lapply(seq_along(zs), function(i) {
     e <- o[near(o$threshold, zs[i]), ]
@@ -166,9 +212,8 @@ plot.voipred_evsi <- function(x, ..., thresholds = NULL, colors = NULL,
   ref$label <- factor(ref$label, levels = lev)
   sp <- new_spec(d, stats::setNames(series_colors(length(lev)), lev),
                  "Future sample size", "EVSI", ref = ref, percent = FALSE, fmt = ".5f")
-  lab <- if (unit == "fp_avoided") "EVSI (net false positives avoided)" else "EVSI"
-  sp <- scale_spec(sp, per, lab)
-  if (per == 1) sp$ylab <- sp$ylab_text <- lab
+  sp <- scale_spec(sp, per, "EVSI", units = unit_text(unit))
+  sp$line_legend <- c("EVSI", "EVPI")                 # solid and dashed
   render_plot(recolor(list(sp), colors, lev, "threshold"), interactive)
 }
 
@@ -187,6 +232,13 @@ plot.voipred_evsi <- function(x, ..., thresholds = NULL, colors = NULL,
 #' @param colors Optional colours of the curves, instead of the defaults:
 #'   named by label, e.g. `c(Full = "darkred")`, or unnamed, one per curve in
 #'   order.
+#' @param smooth `FALSE` (default): the curves as estimated. `TRUE`: curves
+#'   smoothed over the thresholds with LOESS (span 0.25), as recommended by
+#'   Vickers et al. to smooth out statistical noise; or a number between 0 and
+#'   1, the LOESS span. Each curve stays within the range of its values (EVPI
+#'   non-negative, probabilities within 0 and 1); treat all and treat none are
+#'   not smoothed. The jagged curves can also be informative, so the default is
+#'   not to smooth.
 #' @param interactive `TRUE` for an interactive plot (needs the plotly
 #'   package). Default `FALSE`.
 #' @return A ggplot object, or a plotly widget with `interactive = TRUE`.
@@ -215,11 +267,13 @@ plot.voipred_evsi <- function(x, ..., thresholds = NULL, colors = NULL,
 #' set.seed(1)
 #' plot(evpi(both, n_sim = 500)$p_useful)
 #' @export
-plot.voipred_p_useful <- function(x, ..., labels = NULL, colors = NULL, interactive = FALSE) {
+plot.voipred_p_useful <- function(x, ..., labels = NULL, colors = NULL, smooth = FALSE,
+                                  interactive = FALSE) {
+  span <- check_smooth(smooth)
   check_interactive(interactive)
   dots <- list(...)
   collect_results(x, dots, NULL, "voipred_p_useful", "P(useful) (e$p_useful, from evpi())", "plot()",
-                  "`labels`, `colors` and `interactive`", "P(useful)")
+                  "`labels`, `colors`, `smooth` and `interactive`", "P(useful)")
   items <- c(list(x), dots)
   nms <- c("", if (is.null(names(dots))) rep("", length(dots)) else names(dots))
   # one curve per model of each result, labelled by the model, or by the
@@ -251,7 +305,7 @@ plot.voipred_p_useful <- function(x, ..., labels = NULL, colors = NULL, interact
   cols <- default_hues(length(lev) + 2)[-(1:2)]
   sp <- new_spec(d, stats::setNames(cols, lev), "Threshold Probability", "P(useful)",
                  ylim = c(0, 1), fmt = ".3f")
-  render_plot(recolor(list(sp), colors, lev, "curve"), interactive)
+  render_plot(recolor(list(smooth_spec(sp, span)), colors, lev, "curve"), interactive)
 }
 
 #' Plot the probability that each strategy is the best
@@ -266,6 +320,13 @@ plot.voipred_p_useful <- function(x, ..., labels = NULL, colors = NULL, interact
 #' @param colors Optional colours of the curves, instead of the defaults:
 #'   named by strategy, e.g. `c(Full = "darkred", "Treat All" = "grey50")`, or
 #'   unnamed, one per model in order (Treat All and Treat None keep theirs).
+#' @param smooth `FALSE` (default): the curves as estimated. `TRUE`: curves
+#'   smoothed over the thresholds with LOESS (span 0.25), as recommended by
+#'   Vickers et al. to smooth out statistical noise; or a number between 0 and
+#'   1, the LOESS span. Each curve stays within the range of its values (EVPI
+#'   non-negative, probabilities within 0 and 1); treat all and treat none are
+#'   not smoothed. The jagged curves can also be informative, so the default is
+#'   not to smooth.
 #' @param interactive `TRUE` for an interactive plot (needs the plotly
 #'   package). Default `FALSE`.
 #' @return A ggplot object, or a plotly widget with `interactive = TRUE`.
@@ -284,16 +345,17 @@ plot.voipred_p_useful <- function(x, ..., labels = NULL, colors = NULL, interact
 #' e <- evpi(res, n_sim = 500)
 #' plot(e$p_best)                  # the same as plot(e, type = "p_best")
 #' @export
-plot.voipred_p_best <- function(x, ..., colors = NULL, interactive = FALSE) {
+plot.voipred_p_best <- function(x, ..., colors = NULL, smooth = FALSE, interactive = FALSE) {
+  span <- check_smooth(smooth)
   check_interactive(interactive)
-  check_no_dots(list(...), "plot()", "`colors` and `interactive`")
+  check_no_dots(list(...), "plot()", "`colors`, `smooth` and `interactive`")
   e <- x$estimates
   lev <- c("Treat All", "Treat None", x$models)
   d <- curve_data(e$threshold, e$strategy, e$p_best)
   d$label <- factor(d$label, levels = lev)
   sp <- new_spec(d, stats::setNames(default_hues(length(lev)), lev),
                  "Threshold Probability", "P(best)", ylim = c(0, 1), fmt = ".3f")
-  render_plot(recolor(list(sp), colors, x$models, "model"), interactive)
+  render_plot(recolor(list(smooth_spec(sp, span)), colors, x$models, "model"), interactive)
 }
 
 # ---- internal ----------------------------------------------------------------

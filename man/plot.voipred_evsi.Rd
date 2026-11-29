@@ -11,6 +11,7 @@
   colors = NULL,
   per = getOption("voipred.per", 1),
   unit = c("tp", "fp_avoided"),
+  subgroup = NULL,
   interactive = FALSE
 )
 }
@@ -37,6 +38,10 @@ avoided, i.e. divided by the threshold odds \eqn{t/(1-t)} (as the gain of a
 model over treat all is converted into net false positives avoided; not
 defined at a threshold of 0). The header (and the y axis) says so;
 For the plot of EVPI (\code{type = "evpi"}) and of EVSI.}
+
+\item{subgroup}{For a result of \code{\link[=evsi]{evsi()}} of a result of \code{\link[=nb_val]{nb_val()}} with
+\code{subgroup}: the name of a subgroup, to draw its EVSI (a future study of
+patients of that subgroup). Default \code{NULL}: the whole sample.}
 
 \item{interactive}{\code{TRUE} for an interactive plot (needs the plotly
 package). Default \code{FALSE}.}

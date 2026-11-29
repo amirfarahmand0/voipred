@@ -151,7 +151,7 @@ test_that("interval and n_sim are checked", {
 
 test_that("every use of credible intervals warns and recommends value of information", {
   res <- ci_case()$res
-  msg <- "not a good measure of the uncertainty that matters for choosing a strategy.*evpi\\(\\)"
+  msg <- "not appropriate criteria for rejecting a model.*informed by EVPI and EVSI"
   g <- gusto_split()
   v <- g$val[1:200, ]
   v$p <- 0.05 + 0.3 * (v$age - min(v$age)) / diff(range(v$age))

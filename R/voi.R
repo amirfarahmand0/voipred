@@ -37,7 +37,13 @@
 #' \deqn{rEVPI = \frac{ENB_{perfect} - \max\{0, E(NB_{all})\}}
 #'                   {ENB_{current} - \max\{0, E(NB_{all})\}}.}
 #' For example, 1.25 means that perfect information would give 25% more net
-#' benefit than using the best model now. It is `Inf` when no model is better
+#' benefit than using the best model now. EVPI itself is on the same scale at
+#' every threshold (net true positives per patient: an EVPI of 0.002 is 2 net
+#' true positives per 1,000 patients, whatever the threshold); relative EVPI
+#' instead puts the gain from eliminating decision uncertainty in perspective,
+#' relative to the gain from using the best strategy on current information,
+#' so a given relative EVPI is a different number of net true positives at
+#' different thresholds. It is `Inf` when no model is better
 #' than the default strategies in expectation (the denominator is 0) and EVPI
 #' is positive, and `NA` when both are 0.
 #'
@@ -148,7 +154,13 @@
 evpi <- function(x, ..., n_sim = 1000, labels = NULL) {
   call <- match.call()
   res <- collect_voi(x, list(...), labels, "evpi()", "`n_sim` and `labels`")
-  evpi_from_draws(nb_draws(res, n_sim), res, call)
+  out <- evpi_from_draws(nb_draws(res, n_sim), res, call)
+  # with subgroups: also within each subgroup, from its own result
+  if (!is.null(res$subgroups))
+    out$subgroups <- list(variable = res$subgroups$variable,
+                          results = lapply(res$subgroups$results, function(r)
+                            evpi_from_draws(nb_draws(r, n_sim), r, call)))
+  out
 }
 
 # ---- draws (internal) ---------------------------------------------------------
@@ -321,6 +333,17 @@ evsi <- function(x, ..., future_n, n_sim = 1000, labels = NULL) {
          "future validation sample.", call. = FALSE)
   check_n_sim(n_sim)
   res <- collect_voi(x, list(...), labels, "evsi()", "`future_n`, `n_sim` and `labels`")
+  out <- evsi_one(res, future_n, n_sim, call)
+  # with subgroups: also within each subgroup (a future study of `future_n`
+  # patients of that subgroup), from its own result
+  if (!is.null(res$subgroups))
+    out$subgroups <- list(variable = res$subgroups$variable,
+                          results = lapply(res$subgroups$results, evsi_one,
+                                           future_n = future_n, n_sim = n_sim, call = call))
+  out
+}
+
+evsi_one <- function(res, future_n, n_sim, call) {
   r <- if (is_conjugate(res)) bayes_evsi(res, future_n, n_sim)
        else evsi_bootstrap(res, future_n, n_sim)
   z <- nb_thresholds(res)
@@ -365,7 +388,7 @@ evsi_bootstrap <- function(res, future_n, n_sim) {
     true_sum <- true_sum + apply(truth, c(2, 3), sum)
     perfect_sum <- perfect_sum + colSums(matrix(apply(truth, c(1, 2), max), nrow = C))
     for (j in seq_len(J)) {
-      pooled <- nb_eval(res, Wf[[j]] + w0)
+      pooled <- nb_eval(res, Wf[[j]] + w0, pooled = TRUE)
       got <- winner_value(pooled, truth)
       na_z <- na_z | apply(got, 2, anyNA)
       sample_sum[, j] <- sample_sum[, j] + colSums(got)
@@ -401,6 +424,30 @@ check_n_sim <- function(n_sim) {
 
 # One draw of Bayesian-bootstrap patient weights, Dirichlet(1, ..., 1) (times
 # the case weights), scaled to sum to n.
+# The censoring weights of a subgroup in a draw, with cIPCW: the censoring
+# model is refitted on the whole sample (as for the subgroup's estimate), with
+# the draw's weights on the subgroup's patients and, on the other patients,
+# their own Bayesian bootstrap weights (independent of the subgroup's, as in a
+# draw of the whole sample) or, for the current data plus a future study of
+# the subgroup (`pooled`), their observed weights.
+subgroup_refitter <- function(v) {
+  pv <- v$parent$v
+  rows <- v$parent$rows
+  base <- censoring_refitter(pv)
+  n <- nrow(pv$data)
+  w0 <- if (is.null(pv$weights)) rep(1, n) else pv$weights
+  other <- setdiff(seq_len(n), rows)
+  function(w, pooled = FALSE) {
+    full <- numeric(n)
+    full[rows] <- w
+    full[other] <- if (pooled) w0[other]
+                   else stats::rgamma(length(other), 1, 1) * w0[other] *
+                     sum(w) / sum(w0[rows])
+    cw <- base(full)
+    list(weight_event = cw$weight_event[rows], weight_horizon = cw$weight_horizon[rows])
+  }
+}
+
 bb_weights <- function(n, w0 = NULL) {
   u <- stats::rgamma(n, 1, 1)
   if (!is.null(w0)) u <- u * w0
@@ -409,7 +456,8 @@ bb_weights <- function(n, w0 = NULL) {
 
 # Net benefit of every strategy for each column of weights W (n x B):
 # an array draw x threshold x strategy (models, treat all, treat none).
-nb_eval <- function(res, W) {
+# `pooled`: W holds the current data plus a future study (EVSI), not a draw.
+nb_eval <- function(res, W, pooled = FALSE) {
   v <- voi_info(res)
   z <- v$thresholds
   B <- ncol(W)
@@ -430,7 +478,7 @@ nb_eval <- function(res, W) {
     # one censoring model, refitted once per draw, for all the models
     refit <- censoring_refitter(v, W)
     for (b in seq_len(B)) {
-      cw <- if (is.null(refit)) NULL else refit(W[, b])
+      cw <- if (is.null(refit)) NULL else refit(W[, b], pooled)
       for (m in seq_len(M)) {
         r <- nb_one(v, v$risk[, m], W[, b], cw)
         out[b, , m] <- r$NB_model
@@ -479,6 +527,7 @@ known_weight_args <- c(coxph = "weights", survreg = "weights", cph = "weights",
 # Checks first, for all draws W, that the refit is possible.
 censoring_refitter <- function(v, W = NULL) {
   if (!identical(v$censoring, "cipcw")) return(NULL)
+  if (!is.null(v$parent)) return(subgroup_refitter(v))
   ctrl <- v$cipcw
   if (is.null(ctrl$model))
     stop("The cIPCW censoring weights were given directly (cipcw_control(",
@@ -499,7 +548,7 @@ censoring_refitter <- function(v, W = NULL) {
          "`refit_function = function(data, weights)` in cipcw_control(), returning ",
          "the censoring model fitted with these case weights.", call. = FALSE)
   }
-  function(w) {
+  function(w, pooled = FALSE) {
     keep <- w > 0
     d <- v$data[keep, , drop = FALSE]
     m <- tryCatch(fit(d, w[keep]), error = function(e)

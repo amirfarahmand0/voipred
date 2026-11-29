@@ -4,7 +4,7 @@
 \alias{plot.voipred_p_best}
 \title{Plot the probability that each strategy is the best}
 \usage{
-\method{plot}{voipred_p_best}(x, ..., colors = NULL, interactive = FALSE)
+\method{plot}{voipred_p_best}(x, ..., colors = NULL, smooth = FALSE, interactive = FALSE)
 }
 \arguments{
 \item{x}{The P(best) of a result of \code{\link[=evpi]{evpi()}}, \code{e$p_best}.}
@@ -14,6 +14,14 @@
 \item{colors}{Optional colours of the curves, instead of the defaults:
 named by strategy, e.g. \code{c(Full = "darkred", "Treat All" = "grey50")}, or
 unnamed, one per model in order (Treat All and Treat None keep theirs).}
+
+\item{smooth}{\code{FALSE} (default): the curves as estimated. \code{TRUE}: curves
+smoothed over the thresholds with LOESS (span 0.25), as recommended by
+Vickers et al. to smooth out statistical noise; or a number between 0 and
+1, the LOESS span. Each curve stays within the range of its values (EVPI
+non-negative, probabilities within 0 and 1); treat all and treat none are
+not smoothed. The jagged curves can also be informative, so the default is
+not to smooth.}
 
 \item{interactive}{\code{TRUE} for an interactive plot (needs the plotly
 package). Default \code{FALSE}.}

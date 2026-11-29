@@ -77,6 +77,13 @@
 #'   patient); e.g. `per = 100000` draws the net number of true positives per
 #'   100,000 patients, and the y axes say "(per 100,000 patients)". The
 #'   default can be set with `options(voipred.per = )`.
+#' @param smooth `FALSE` (default): the curves as estimated. `TRUE`: curves
+#'   smoothed over the thresholds with LOESS (span 0.25), as recommended by
+#'   Vickers et al. to smooth out statistical noise; or a number between 0 and
+#'   1, the LOESS span. Each curve stays within the range of its values (EVPI
+#'   non-negative, probabilities within 0 and 1); treat all and treat none are
+#'   not smoothed. The jagged curves can also be informative, so the default is
+#'   not to smooth.
 #' @param interactive `TRUE` for an interactive plot (needs the plotly
 #'   package). Default `FALSE`.
 #' @return A ggplot object, a patchwork object (with `evpi` or `evsi`), or a
@@ -116,8 +123,9 @@ plot.voipred_nb <- function(x, ..., type = c("nb", "delta", "fp_avoided", "subgr
                                              "region"),
                             labels = NULL, evpi = NULL, evsi = NULL, colors = NULL,
                             per = getOption("voipred.per", 1), bands = FALSE,
-                            threshold = NULL, model = NULL, comparator = "Treat All",
-                            k = NULL, shares = NULL, interactive = FALSE) {
+                            threshold = NULL, model = NULL, comparator = NULL,
+                            k = NULL, shares = NULL, smooth = FALSE, interactive = FALSE) {
+  span <- check_smooth(smooth)
   type <- match.arg(type)
   check_interactive(interactive)
   per <- check_per(per)
@@ -125,8 +133,8 @@ plot.voipred_nb <- function(x, ..., type = c("nb", "delta", "fp_avoided", "subgr
     stop("`bands` must be TRUE or FALSE.", call. = FALSE)
   res <- collect_nb(x, list(...), labels, fun = "plot()",
                     args = paste("`type`, `labels`, `evpi`, `evsi`, `colors`, `per`, `bands`,",
-                                 "`threshold`, `model`, `comparator`, `k`, `shares` and",
-                                 "`interactive`"))
+                                 "`threshold`, `model`, `comparator`, `k`, `shares`,",
+                                 "`smooth` and `interactive`"))
   if (type %in% c("subgroups", "region")) {
     if (is.null(res$subgroups))
       stop("type = \"", type, "\" needs subgroups: compute the result with ",
@@ -136,8 +144,8 @@ plot.voipred_nb <- function(x, ..., type = c("nb", "delta", "fp_avoided", "subgr
         stop("The region plot is not available as an interactive plot.", call. = FALSE)
       return(subgroup_region_plot(res, threshold, model, comparator, k, shares))
     }
-    sp <- scale_spec(subgroup_curve_spec(res, comparator, shares), per,
-                     paste0("Difference in NB against ", comparator))
+    sp <- smooth_spec(subgroup_curve_spec(res, comparator, shares), span)
+    sp <- scale_spec(sp, per, paste0("Difference in NB against ", sp$comparator))
     sp <- recolor(list(sp), colors, levels(sp$data$label), "curve")
     return(render_plot(sp, interactive))
   }
@@ -147,11 +155,12 @@ plot.voipred_nb <- function(x, ..., type = c("nb", "delta", "fp_avoided", "subgr
            "nb_val(interval = 0.95).", call. = FALSE)
     interval_warning()
   }
-  specs <- list(scale_spec(dca_spec(res, type, bands), per,
+  specs <- list(scale_spec(smooth_spec(dca_spec(res, type, bands), span), per,
                            switch(type, nb = "Net Benefit", delta = "\u0394NB",
-                                  fp_avoided = "Net false positives avoided")))
+                                  fp_avoided = "Net false positives avoided vs treat all"),
+                           units = if (type != "fp_avoided") "net true positives"))
   if (!is.null(evpi) || !is.null(evsi)) {
-    bottom <- voi_panel_spec(evpi, evsi)
+    bottom <- smooth_spec(voi_panel_spec(evpi, evsi), span)
     specs[[2]] <- scale_spec(bottom, per, bottom$ylab_text)
   }
   specs <- recolor(specs, colors, res$models, "model")
@@ -232,7 +241,13 @@ dca_spec <- function(x, type, bands = TRUE) {
 
 # A plot spec with its values (curves, reference lines, limits) in net
 # benefit per `per` patients, and the scale in the axis label `label`.
-scale_spec <- function(sp, per, label) {
+# Values on the net benefit scale, per `per` patients, with the unit and the
+# scale in the axis label: "<label> (<units> per <per> patients)", e.g.
+# "Net Benefit (net true positives per patient)"; without `units`,
+# "<label> (per <per> patients)".
+scale_spec <- function(sp, per, label, units = "net true positives") {
+  sp$ylab <- sp$ylab_text <- paste0(label, " (", if (!is.null(units)) paste0(units, " "),
+                                    per_text(per), ")")
   if (per == 1) return(sp)
   sp$data$value <- sp$data$value * per
   if (!is.null(sp$ref)) sp$ref$value <- sp$ref$value * per
@@ -242,7 +257,6 @@ scale_spec <- function(sp, per, label) {
     sp$band$lower <- sp$band$lower * per
     sp$band$upper <- sp$band$upper * per
   }
-  sp$ylab <- sp$ylab_text <- paste0(label, " (", per_text(per), ")")
   sp$fmt <- ".4~r"                                  # 4 significant digits in the hover
   sp
 }
@@ -277,6 +291,49 @@ voi_panel_spec <- function(evpi, evsi) {
            "Threshold Probability", ylab, ylab_text = ylab, fmt = ".5f")
 }
 
+# `smooth` of the plots: FALSE (default), TRUE (LOESS with span 0.25) or the
+# LOESS span, a number in (0, 1].
+check_smooth <- function(smooth) {
+  if (is.logical(smooth) && length(smooth) == 1 && !is.na(smooth))
+    return(if (smooth) 0.25 else NULL)
+  if (is.numeric(smooth) && length(smooth) == 1 && !is.na(smooth) && smooth > 0 &&
+      smooth <= 1)
+    return(smooth)
+  stop("`smooth` must be TRUE, FALSE, or the span of the LOESS smoother, a number ",
+       "between 0 and 1 (e.g. 0.25).", call. = FALSE)
+}
+
+# Smooth each curve of a spec (and its credible-interval band) over the
+# thresholds with LOESS, keeping it within the range of its own values (so
+# EVPI stays non-negative and probabilities within [0, 1]). Curves with fewer
+# than 6 points, or constant ones, are left as they are.
+smooth_spec <- function(sp, span) {
+  if (is.null(span)) return(sp)
+  sm <- function(x, y) {
+    ok <- is.finite(x) & is.finite(y)
+    if (sum(ok) < 6 || diff(range(y[ok])) == 0) return(y)
+    f <- tryCatch(suppressWarnings(stats::loess(y ~ x, data = data.frame(x = x[ok], y = y[ok]),
+                                                span = span, degree = 1)),
+                  error = function(e) NULL)
+    if (is.null(f)) return(y)
+    out <- y
+    out[ok] <- pmin(pmax(stats::predict(f, data.frame(x = x[ok])), min(y[ok])), max(y[ok]))
+    out
+  }
+  # the default strategies are exact functions of the threshold: not smoothed
+  for (l in setdiff(unique(as.character(sp$data$label)), c("Treat All", "Treat None"))) {
+    j <- as.character(sp$data$label) == l
+    sp$data$value[j] <- sm(sp$data$x[j], sp$data$value[j])
+  }
+  if (!is.null(sp$band) && nrow(sp$band))
+    for (l in unique(as.character(sp$band$label))) {
+      j <- as.character(sp$band$label) == l
+      sp$band$lower[j] <- sm(sp$band$x[j], sp$band$lower[j])
+      sp$band$upper[j] <- sm(sp$band$x[j], sp$band$upper[j])
+    }
+  sp
+}
+
 # ---- rendering -----------------------------------------------------------------
 
 # One look for the static (ggplot2) and the interactive (plotly) plots: white
@@ -309,17 +366,28 @@ render_gg <- function(sp, xlim = NULL) {
   if (!is.null(sp$hline))
     p <- p + geom_hline(yintercept = sp$hline, linetype = "dashed", colour = st$ref,
                         linewidth = 0.4)
-  if (!is.null(sp$ref) && nrow(sp$ref))
-    p <- p + geom_line(data = sp$ref, linetype = "dashed", linewidth = 0.6)
+  # the dashed reference curves; with `line_legend` (the names of the solid and
+  # the dashed lines, e.g. EVSI and EVPI) a legend says which is which
+  lt <- sp$line_legend
+  if (!is.null(sp$ref) && nrow(sp$ref)) {
+    p <- if (is.null(lt)) p + geom_line(data = sp$ref, linetype = "dashed", linewidth = 0.6)
+         else p + geom_line(data = sp$ref, aes(linetype = !!lt[2]), linewidth = 0.6)
+  }
   # credible intervals: shaded bands in the colours of the curves
   if (!is.null(sp$band) && nrow(sp$band))
     p <- p + geom_ribbon(data = sp$band, aes(x = .data$x, ymin = .data$lower,
                                              ymax = .data$upper, fill = .data$label),
                          inherit.aes = FALSE, alpha = 0.15, show.legend = FALSE) +
       scale_fill_manual(values = sp$colors, guide = "none")
-  p <- p + geom_line(linewidth = 0.75) +
+  p <- p + (if (is.null(lt)) geom_line(linewidth = 0.75)
+             else geom_line(aes(linetype = !!lt[1]), linewidth = 0.75)) +
     scale_color_manual(values = sp$colors) +
     labs(x = sp$xlab, y = sp$ylab, color = NULL)
+  if (!is.null(lt))
+    p <- p + ggplot2::scale_linetype_manual(values = stats::setNames(c("solid", "dashed"), lt),
+                                            breaks = lt, name = NULL) +
+      ggplot2::guides(color = ggplot2::guide_legend(order = 1),
+                      linetype = ggplot2::guide_legend(order = 2))
   if (!is.null(sp$ylim) || !is.null(xlim))
     p <- p + coord_cartesian(xlim = xlim, ylim = sp$ylim)
   p <- p + scale_x_continuous(labels = if (sp$percent) percent_label else plain_label) +
@@ -417,6 +485,16 @@ plotly_panel <- function(sp, i, legend = NULL) {
                                hovertemplate = hover)
     }
   }
+  # which line is which (solid and dashed), as legend entries only
+  if (!is.null(sp$line_legend))
+    for (j in 1:2) {
+      args <- list(p, type = "scatter", mode = "lines", x = list(NULL), y = list(NULL),
+                   name = sp$line_legend[j], legendgroup = paste0(i, "linetype"),
+                   line = list(color = plot_style$ref, dash = c("solid", "dash")[j]),
+                   hoverinfo = "skip")
+      if (!is.null(legend)) args$legend <- legend
+      p <- do.call(plotly::add_trace, args)
+    }
   yaxis <- list(title = sp$ylab_text, zeroline = FALSE, gridcolor = plot_style$grid,
                 tickformat = "~g")                  # plain numbers, as plain_label()
   if (!is.null(sp$ylim)) yaxis$range <- sp$ylim

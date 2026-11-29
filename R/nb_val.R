@@ -144,9 +144,17 @@
 #' `plot(type = "subgroups")` draws the subgroup differences in net benefit, and
 #' `plot(type = "region")` the inconsistency region of Wang et al. at one
 #' threshold. [k_value()] computes the K-value from published values. The
-#' result then has `subgroups` (the subgroups and their net benefit), and
+#' result then has `subgroups`: the subgroups, their net benefit, and in
+#' `$subgroups$results` a complete result for each subgroup, on which every
+#' method works (e.g. `summary(res$subgroups$results[["male"]])`).
 #' `as.data.frame()` has a `subgroup` column (`"All"` for the whole sample).
-#' Credible intervals are not available with subgroups.
+#' With `interval`, each subgroup also gets its credible intervals (in
+#' `as.data.frame()`). [evpi()] and [evsi()] of a result with subgroups also give
+#' EVPI and EVSI within each subgroup, to inform further validation in specific
+#' subgroups (e.g. whether a model's benefit is as certain in a minority group as
+#' in the majority); within-subgroup EVPI and EVSI remain valid when population
+#' net benefit and population utility disagree. With cIPCW, the draws refit the
+#' censoring model on the whole sample, as for the subgroups' estimates.
 #'
 #' **Predicting the risks from a model (optional).** Instead of the risks,
 #' the fitted model can be given as `predicted_risk` (e.g.
@@ -317,11 +325,12 @@
 #'   follows the correlation of the model and treat all on the same patients.
 #'   `print()`, `summary()` and `as.data.frame()` then show them, and
 #'   `plot(bands = TRUE)` draws them as bands. The draws are random: call [set.seed()] first to reproduce
-#'   them. Credible intervals show the uncertainty of each net benefit on its
-#'   own, which is not a good measure of the uncertainty that matters for
-#'   choosing a strategy, so `nb_val()` and every method that shows them warn
-#'   and recommend value-of-information analysis ([evpi()], with P(useful)
-#'   and P(best)) instead.
+#'   them. Overlapping credible intervals, or intervals including 0, are not
+#'   appropriate criteria for rejecting a model: decisions should be guided by
+#'   the expected net benefit regardless of uncertainty, and the value of
+#'   further research to confirm a model's or strategy's superiority is
+#'   informed by EVPI and EVSI ([evpi()], [evsi()]). `nb_val()` and every
+#'   method that shows the intervals give a warning saying so.
 #' @param n_sim Number of draws for `interval`. Default 1000.
 #' @return An object of class `voipred_nb`, a list with:
 #'   * `estimates`: a data frame with one row per model and threshold (by
@@ -506,9 +515,6 @@ nb_val <- function(data, predicted_risk = NULL, outcome,
     stop("`data` must be a data frame.", call. = FALSE)
   }
   check_interval(interval, n_sim)
-  if (!is.null(subgroup) && !is.null(interval))
-    stop("Credible intervals (`interval`) are not available with `subgroup`.",
-         call. = FALSE)
   sgp <- if (!is.null(subgroup)) parse_subgroup(subgroup, data, substitute(subgroup))
   # the models: predicted risks or fitted models, one or several
   inputs <- model_inputs(predicted_risk, substitute(predicted_risk), data)
@@ -595,10 +601,15 @@ nb_val <- function(data, predicted_risk = NULL, outcome,
                         outcome = outcome_info, risk = P, observed = observed, weights = w,
                         counts = counts, cipcw = cw),
                    class = "voipred_nb")
-  if (!is.null(sgp))
+  if (!is.null(sgp)) {
+    # a complete result for each subgroup (all methods, credible intervals and
+    # the value of information work on it)
+    sub <- subgroup_results(sgp$group, data, outcome_object(outcome, data), P, labels,
+                            thresholds, horizon, cause, censoring, cws, w, prior,
+                            interval, n_sim, parent = out)
     out$subgroups <- list(variable = sgp$variable, group = sgp$group,
-                          estimates = subgroup_nb(sgp$group, info, P, thresholds, prior, w,
-                                                  censoring, k, horizon, cws, labels))
+                          estimates = sub$estimates, results = sub$results)
+  }
   if (!is.null(interval)) {
     out <- add_intervals(out, interval, n_sim)
     interval_warning()
@@ -610,10 +621,13 @@ nb_val <- function(data, predicted_risk = NULL, outcome,
 # summary(), as.data.frame() and plot() of a result with them) recommends
 # value-of-information analysis instead.
 interval_warning <- function()
-  warning("Credible intervals show the uncertainty of each net benefit on its own, ",
-          "which is not a good measure of the uncertainty that matters for choosing a ",
-          "strategy. We suggest value-of-information analysis: evpi() gives EVPI, ",
-          "P(useful) and P(best).", call. = FALSE)
+  warning("Credible intervals show the range of values within which a model or ",
+          "strategy's NB (or the NB difference) is expected to lie with a given ",
+          "probability. Overlapping credible intervals or credible intervals including 0 ",
+          "are not appropriate criteria for rejecting a model. Decisions should be guided ",
+          "by expected net benefit regardless of uncertainty. The value of further ",
+          "research to confirm a model's or strategy's superiority is informed by EVPI ",
+          "and EVSI.", call. = FALSE)
 
 # `interval` (NULL, or the level of the credible intervals) and `n_sim`.
 check_interval <- function(interval, n_sim) {
@@ -715,10 +729,12 @@ voi_info <- function(r) {
   } else {
     v[c("time", "status", "k", "horizon", "censoring")] <-
       list(r$observed$time, r$observed$status, o$k, o$horizon, o$censoring)
-    if (identical(o$censoring, "cipcw"))
+    if (identical(o$censoring, "cipcw")) {
       v[c("weight_event", "weight_horizon", "cipcw", "data", "info")] <-
         list(r$cipcw$weight_event, r$cipcw$weight_horizon, r$cipcw$control,
              r$cipcw$data, r$cipcw$info)
+      v$parent <- r$cipcw$parent          # a subgroup: the whole sample's censoring
+    }
   }
   v
 }

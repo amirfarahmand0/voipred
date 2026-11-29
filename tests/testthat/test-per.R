@@ -84,23 +84,23 @@ test_that("plot(): scaled values, and the scale in the y-axis labels", {
   K <- 1e5
   ylab <- function(p) p$labels$y
   p <- plot(cs$res, per = K)
-  expect_equal(ylab(p), "Net Benefit (per 100,000 patients)")
+  expect_equal(ylab(p), "Net Benefit (net true positives per 100,000 patients)")
   b <- ggplot2::ggplot_build(p)$plot$data
   b1 <- ggplot2::ggplot_build(plot(cs$res))$plot$data
   expect_equal(b$value, b1$value * K)
-  expect_equal(ylab(plot(cs$res, type = "delta", per = K)), "\u0394NB (per 100,000 patients)")
-  expect_equal(ylab(plot(cs$e, per = K)), "EVPI (per 100,000 patients)")
-  expect_equal(ylab(plot(cs$o, per = K)), "EVSI (per 100,000 patients)")
+  expect_equal(ylab(plot(cs$res, type = "delta", per = K)), "\u0394NB (net true positives per 100,000 patients)")
+  expect_equal(ylab(plot(cs$e, per = K)), "EVPI (net true positives per 100,000 patients)")
+  expect_equal(ylab(plot(cs$o, per = K)), "EVSI (net true positives per 100,000 patients)")
   # no unit: unchanged
   expect_equal(ylab(plot(cs$e, type = "relative", per = K)), "Relative EVPI")
   expect_equal(ylab(plot(cs$e, type = "p_best", per = K)), "P(best)")
   # default: the usual labels
-  expect_equal(ylab(plot(cs$res)), "Net Benefit")
-  expect_equal(ylab(plot(cs$e)), "EVPI")
+  expect_equal(ylab(plot(cs$res)), "Net Benefit (net true positives per patient)")
+  expect_equal(ylab(plot(cs$e)), "EVPI (net true positives per patient)")
   skip_if_not_installed("patchwork")
   pp <- plot(cs$res, evpi = cs$e, evsi = cs$o, per = K)
-  expect_equal(ylab(pp[[1]]), "Net Benefit (per 100,000 patients)")
-  expect_equal(ylab(pp[[2]]), "EVPI / EVSI (per 100,000 patients)")
+  expect_equal(ylab(pp[[1]]), "Net Benefit (net true positives per 100,000 patients)")
+  expect_equal(ylab(pp[[2]]), "EVPI / EVSI (net true positives per 100,000 patients)")
   bb <- ggplot2::ggplot_build(pp[[2]])$plot$data
   expect_equal(max(bb$value[bb$label == "EVPI"]), max(cs$e$estimates$EVPI) * K)
 })
@@ -111,7 +111,7 @@ test_that("interactive plots show the scale on the axis", {
   p <- plotly::plotly_build(plot(cs$e, per = 1e5, interactive = TRUE))
   title <- p$x$layout$yaxis$title
   if (is.list(title)) title <- title$text
-  expect_equal(title, "EVPI (per 100,000 patients)")
+  expect_equal(title, "EVPI (net true positives per 100,000 patients)")
 })
 
 test_that("per is checked", {

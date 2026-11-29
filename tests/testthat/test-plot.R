@@ -45,7 +45,7 @@ test_that("decision curve: model, Treat All and Treat None", {
   expect_equal(cv[["Treat All"]], res$estimates$NB_all)
   expect_equal(cv[["Treat None"]], res$estimates$NB_none)
   expect_equal(p$labels$x, "Threshold Probability")
-  expect_equal(p$labels$y, "Net Benefit")
+  expect_equal(p$labels$y, "Net Benefit (net true positives per patient)")
   # y-axis from -0.1 * prevalence to the prevalence, as dcurves
   expect_equal(p$coordinates$limits$y, c(-0.04, 0.4))
 })

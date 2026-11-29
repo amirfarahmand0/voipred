@@ -29,7 +29,7 @@ test_that("plot() of evpi(): EVPI or relative EVPI against the threshold", {
   expect_s3_class(p, "ggplot")
   expect_equal(levels(p$data$label), "EVPI")
   expect_equal(line_data(p)[["EVPI"]], s$e$estimates$EVPI)
-  expect_equal(p$labels$y, "EVPI")
+  expect_equal(p$labels$y, "EVPI (net true positives per patient)")
   pr <- plot(s$e, type = "relative")
   expect_equal(ggplot2::layer_data(pr, 1)$yintercept, 1)
   expect_equal(line_data(pr)[["EVPI"]], s$e$estimates$rEVPI[is.finite(s$e$estimates$rEVPI)])
@@ -177,21 +177,20 @@ test_that("the interactive delta-NB axis title uses codes plotly can show", {
   if (is.list(ttl)) ttl <- ttl$text
   # plotly decodes numeric codes (&#916;) but not most named ones (&Delta;)
   expect_false(grepl("&[A-Za-z]+;", ttl))
-  expect_match(ttl, "&#916;NB", fixed = TRUE)
-  expect_match(ttl, "&#8722;", fixed = TRUE)
+  expect_equal(ttl, "\u0394NB (net true positives per patient)")
 })
 
 test_that("the value-of-information axis is named after what it shows", {
   s <- voi_plot_setup()
-  expect_equal(plot(s$e)$labels$y, "EVPI")
-  expect_equal(plot(s$o)$labels$y, "EVSI")
+  expect_equal(plot(s$e)$labels$y, "EVPI (net true positives per patient)")
+  expect_equal(plot(s$o)$labels$y, "EVSI (net true positives per patient)")
   skip_if_not_installed("patchwork")
-  expect_equal(plot(s$r1, evpi = s$e1)[[2]]$labels$y, "EVPI")
-  expect_equal(plot(s$r1, evpi = s$e1, evsi = s$o)[[2]]$labels$y, "EVPI / EVSI")
-  expect_equal(plot(s$r1, evsi = s$o)[[2]]$labels$y, "EVPI / EVSI")
+  expect_equal(plot(s$r1, evpi = s$e1)[[2]]$labels$y, "EVPI (net true positives per patient)")
+  expect_equal(plot(s$r1, evpi = s$e1, evsi = s$o)[[2]]$labels$y, "EVPI / EVSI (net true positives per patient)")
+  expect_equal(plot(s$r1, evsi = s$o)[[2]]$labels$y, "EVPI / EVSI (net true positives per patient)")
   skip_if_not_installed("plotly")
   w <- plotly::plotly_build(plot(s$r1, evpi = s$e1, interactive = TRUE))$x$layout
   t2 <- w$yaxis2$title
   if (is.list(t2)) t2 <- t2$text
-  expect_equal(t2, "EVPI")
+  expect_equal(t2, "EVPI (net true positives per patient)")
 })

@@ -62,45 +62,65 @@ check_subgroup_values <- function(x, name) {
   factor(x, levels = sort(unique(x)))
 }
 
-# The net benefit of each model, treat all and treat none within each subgroup,
-# with the estimator of nb_val() (with cIPCW, the censoring weights of the whole
-# sample): a data frame with one row per threshold, model and subgroup.
-subgroup_nb <- function(g, info, P, thresholds, prior, w, censoring, k, horizon, cws,
-                        labels) {
-  out <- list()
-  for (lev in levels(g)) {
+# The outcome as an object that can be subset by patient: a vector (binary)
+# or a Surv object.
+outcome_object <- function(outcome, data) {
+  if (inherits(outcome, "formula")) return(eval(outcome[[2]], data, environment(outcome)))
+  if (is.character(outcome) && length(outcome) == 1) return(data[[outcome]])
+  outcome
+}
+
+# A complete result of nb_val() for each subgroup, from the same predicted
+# risks, outcome, thresholds, prior and case weights (with cIPCW, the censoring
+# weights of the whole sample, given as weights, so not refitted within a
+# subgroup). Returns list(results, estimates), `estimates` with one row per
+# threshold, model and subgroup.
+subgroup_results <- function(g, data, y, P, labels, thresholds, horizon, cause, censoring,
+                             cws, w, prior, interval, n_sim, parent) {
+  results <- lapply(levels(g), function(lev) {
     i <- which(g == lev)
-    wi <- if (is.null(w)) NULL else w[i]
-    size <- if (is.null(w)) length(i) else sum(w[i])
-    for (m in seq_along(labels)) {
-      r <- if (info$type == "binary") {
-        bayes_nb_mean(info$y[i], P[i, m], thresholds, prior, wi)
-      } else if (censoring == "km") {
-        suppressWarnings(nb_core_km(info$time[i], info$status[i], k, P[i, m], thresholds,
-                                    horizon, wi))
-      } else {
-        nb_core_cipcw(info$time[i], info$status[i], k, P[i, m], thresholds, horizon,
-                      cws$weight_event[i], cws$weight_horizon[i], wi)
-      }
-      out[[length(out) + 1]] <- data.frame(threshold = thresholds, model = labels[m],
-                                           subgroup = lev, n = size,
-                                           NB_model = r$NB_model, NB_all = r$NB_all,
-                                           NB_none = 0)
-    }
-  }
-  d <- do.call(rbind, out)
-  d$subgroup <- factor(d$subgroup, levels = levels(g))
-  rownames(d) <- NULL
-  d
+    risks <- stats::setNames(lapply(seq_along(labels), function(m) unname(P[i, m])), labels)
+    cip <- if (censoring == "cipcw")
+      cipcw_control(weight_event = cws$weight_event[i], weight_horizon = cws$weight_horizon[i],
+                    min_prob = NULL)
+    # the warnings (credible intervals, follow-up) are those of the whole sample
+    quiet <- function(expr) withCallingHandlers(expr, warning = function(cnd)
+      invokeRestart("muffleWarning"))
+    r <- quiet(nb_val(data = data[i, , drop = FALSE], predicted_risk = risks, outcome = y[i],
+                      thresholds = thresholds, horizon = horizon, cause = cause, cipcw = cip,
+                      weights = if (!is.null(w)) w[i], prior = prior))
+    # cIPCW: in the draws (credible intervals, value of information), the
+    # censoring model is refitted on the whole sample, as for these weights
+    if (censoring == "cipcw")
+      r$cipcw$parent <- list(v = voi_info(parent), rows = i)
+    if (!is.null(interval)) r <- quiet(add_intervals(r, interval, n_sim))
+    r$call <- NULL
+    r$subgroup <- lev
+    r
+  })
+  names(results) <- levels(g)
+  est <- do.call(rbind, lapply(levels(g), function(lev) {
+    e <- results[[lev]]$estimates
+    i <- which(g == lev)
+    data.frame(threshold = e$threshold, model = e$model, subgroup = lev,
+               n = if (is.null(w)) length(i) else sum(w[i]),
+               NB_model = e$NB_model, NB_all = e$NB_all, NB_none = e$NB_none)
+  }))
+  est$subgroup <- factor(est$subgroup, levels = levels(g))
+  rownames(est) <- NULL
+  list(results = results, estimates = est)
 }
 
 # ---- the checks of the framework (summary(), plot()) -------------------------
 
-# The comparator of the subgroup analysis: "Treat All" (default), "Treat None",
-# "best default" (treat all or treat none, whichever has the higher net
-# benefit in the whole sample at the threshold, the same for every subgroup),
-# or the label of another model.
+# The comparator of the subgroup analysis. NULL (default): the default
+# strategy (treat all or treat none) that is best in the whole sample at most
+# of the thresholds, treat none on a tie, the same at every threshold and in
+# every subgroup. Otherwise "Treat All", "Treat None", "best default" (treat
+# all or treat none, whichever is better in the whole sample at each
+# threshold) or the label of another model.
 check_comparator <- function(comparator, models) {
+  if (is.null(comparator)) return(NULL)
   ok <- c("Treat All", "Treat None", "best default", models)
   if (!is.character(comparator) || length(comparator) != 1 || !comparator %in% ok)
     stop("`comparator` must be one of ", paste0("\"", ok, "\"", collapse = ", "), ".",
@@ -146,9 +166,19 @@ check_k <- function(k, lev) {
 # the population difference (their share-weighted sum), whether they have the same sign (Step 2), the
 # K-value (two subgroups with opposite signs) and, with k, whether population
 # NB and population utility favour different strategies (Step 3).
-subgroup_check <- function(x, comparator = "Treat All", k = NULL, shares = NULL) {
+subgroup_check <- function(x, comparator = NULL, k = NULL, shares = NULL) {
   sg <- x$subgroups
   comparator <- check_comparator(comparator, x$models)
+  why <- NULL
+  if (is.null(comparator)) {
+    a <- nb_all(x)
+    n_all <- sum(a > 0, na.rm = TRUE)
+    n_none <- sum(a < 0, na.rm = TRUE)
+    comparator <- if (n_all > n_none) "Treat All" else "Treat None"
+    why <- paste0("the default strategy that is best in the whole sample at most ",
+                  "thresholds (treat all at ", n_all, ", treat none at ", n_none, " of ",
+                  length(a), if (n_all == n_none) "; treat none on a tie" , ")")
+  }
   lev <- levels(sg$estimates$subgroup)
   G <- length(lev)
   s <- subgroup_shares(sg, shares)
@@ -201,7 +231,7 @@ subgroup_check <- function(x, comparator = "Treat All", k = NULL, shares = NULL)
   }
   tab <- do.call(rbind, rows)
   rownames(tab) <- NULL
-  list(table = tab, comparator = comparator, shares = s, k = kk, levels = lev,
+  list(table = tab, comparator = comparator, why = why, shares = s, k = kk, levels = lev,
        variable = sg$variable)
 }
 
@@ -211,7 +241,8 @@ subgroup_lines <- function(chk) {
   lev <- chk$levels
   lines <- paste0("Subgroups (", chk$variable, "): ",
                   paste0(lev, " (", round(100 * s), "%)", collapse = ", "),
-                  "; difference in net benefit (diff_NB) against ", chk$comparator)
+                  "; difference in net benefit (diff_NB) against ", chk$comparator,
+                  if (!is.null(chk$why)) paste0(", ", chk$why))
   tab <- chk$table
   for (m in unique(tab$model)) {
     t <- tab[tab$model == m, ]
@@ -352,8 +383,10 @@ subgroup_curve_spec <- function(x, comparator, shares) {
   d <- do.call(rbind, curves)
   d$label <- factor(d$label, levels = unique(d$label))
   lev <- levels(d$label)
-  new_spec(d, stats::setNames(default_hues(length(lev)), lev), "Threshold Probability",
-           paste0("Difference in NB against ", chk$comparator), hline = 0)
+  sp <- new_spec(d, stats::setNames(default_hues(length(lev)), lev), "Threshold Probability",
+                 paste0("Difference in NB against ", chk$comparator), hline = 0)
+  sp$comparator <- chk$comparator
+  sp
 }
 
 # The inconsistency region at one threshold (two subgroups), as in Figures 2

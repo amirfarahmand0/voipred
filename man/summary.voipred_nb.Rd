@@ -12,7 +12,7 @@
   object,
   thresholds = NULL,
   per = getOption("voipred.per", 1),
-  comparator = "Treat All",
+  comparator = NULL,
   k = NULL,
   shares = NULL,
   ...
@@ -47,9 +47,12 @@ default can be set once with \code{options(voipred.per = 100000)}.}
 the result); default: all, of which the first 10 are printed.}
 
 \item{comparator, k, shares}{For a result with subgroups (\code{nb_val(subgroup = )}, see "Subgroups" in \code{\link[=nb_val]{nb_val()}}): the comparator of the subgroup
-differences in net benefit, \code{"Treat All"} (default), \code{"Treat None"},
+differences in net benefit, the same strategy in every subgroup. Default
+(\code{NULL}): the default strategy (treat all or treat none) that is best in the
+whole sample at most of the thresholds, treat none on a tie, the same at
+every threshold (\code{summary()} says which); or \code{"Treat All"}, \code{"Treat None"},
 \code{"best default"} (treat all or treat none, whichever is better in the whole
-sample at the threshold) or another model; \code{k}, the incremental utility of a
+sample at each threshold) or another model; \code{k}, the incremental utility of a
 true positive relative to a false negative (\eqn{a - c}) in each subgroup,
 e.g. the relative risk reduction of the treatment: values named by
 subgroup, e.g. \code{c(male = 0.28, female = 0.15)}, or (any number of

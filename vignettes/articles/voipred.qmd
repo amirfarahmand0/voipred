@@ -31,20 +31,30 @@ outcomes [@vickers2008], in a Bayesian framework [@wynants2018; @cruz2025],
 and **value of information analysis** for model validation
 [@sadatsafavi2023; @sadatsafavi2025].
 
-**Net benefit.** A prediction model is used to decide on treatment by
-treating the patients whose predicted risk is at or above a threshold $t$.
-Its net benefit is
+**Net benefit.** A prediction model is used to decide on an intervention:
+the patients whose predicted risk is at or above a threshold $t$ receive it.
+The intervention can be diagnostic testing, referral to a specialist,
+admission, prophylaxis or prevention, treatment or surgery. As in traditional
+decision curve analysis, the package and this article call it "treatment",
+but the methods apply to any type of intervention. The net benefit of the
+model is
 $$NB = \frac{TP}{n} - \frac{FP}{n} \cdot \frac{t}{1-t},$$
 the proportion of true positives minus the proportion of false positives,
 weighted by the odds of the threshold. The threshold expresses how the harm
-of an unnecessary treatment is weighed against the benefit of a necessary
-one: at $t = 10\%$, treating 9 patients unnecessarily is accepted to treat 1
-patient who needs it. Net benefit is in units of true positives: 0.03 means
-3 net true positives per 100 patients, i.e. 3 more patients correctly treated
-per 100, without more unnecessary treatments. A model is **useful** at a
+of an unnecessary intervention is weighed against the benefit of a necessary
+one: at $t = 10\%$, intervening in 9 patients unnecessarily is accepted to
+intervene in 1 patient who needs it.
+
+A model is compared with two **default strategies**, which need no model:
+**treat all** (intervene in every patient) and **treat none** (intervene in no
+one, with a net benefit of 0). Net benefit can be expressed relative to
+either. Relative to treat none, it is in **net true positives**: 0.03 means 3
+more patients correctly treated per 100, without increasing the number of
+false positives. Relative to treat all, the same result is expressed in **net
+false positives avoided**: unnecessary interventions avoided, without
+decreasing the number of true positives (@sec-nfa). A model is **useful** at a
 threshold where its net benefit is higher than that of both default
-strategies, treating everyone and treating no one; a decision curve shows
-this over a range of thresholds.
+strategies; a decision curve shows this over a range of thresholds.
 
 **Value of information.** A validation sample is finite, so the estimated
 net benefit is uncertain, and the strategy that looks best (a model,
@@ -62,9 +72,9 @@ used by the value of information functions:
 
 | Step | Function | Result |
 |---|---|---|
-| Net benefit and decision curves | `nb_val()` | net benefit of each model, of treating all and of treating none, at each threshold |
-| Uncertainty for the current decision | `evpi()` | EVPI; P(useful) (in `$p_useful`) and P(best) (in `$p_best`), from the same draws |
-| Value of a future validation study | `evsi()` | EVSI for each future sample size |
+| Net benefit and decision curves | `nb_val()` | net benefit of each model, of treating all and of treating none, at each threshold [@vickers2006; @vickers2008] |
+| Uncertainty for the current decision | `evpi()` | EVPI; P(useful) (in `$p_useful`) and P(best) (in `$p_best`), from the same draws [@sadatsafavi2023] |
+| Value of a future validation study | `evsi()` | EVSI for each future sample size [@sadatsafavi2025] |
 | Subgroups with different utilities | `nb_val(..., subgroup = )`, `summary()`, `k_value()` | whether population net benefit can mislead when $a - c$ differs between subgroups [@wang2026] |
 
 Every result has `print()` (a short table), `summary()` (the main findings),
@@ -244,19 +254,21 @@ The age-only model is useful at `r length(age_useful)` of the
 `r nrow(d_age)` thresholds, from `r pct(min(age_useful))` to
 `r pct(max(age_useful))`, while the full model, which also uses the clinical
 predictors, is useful at all of them. Around 5%, the two models have almost
-the same net benefit, and the best strategy switches between them; with only
-500 patients, the data may not tell them apart there. Whether such
-differences are real is what the value of information analysis (@sec-voi)
-quantifies.
+the same net benefit, and the best strategy switches between them. Where the
+age-only model is better, its superiority may be due to sampling variability,
+given the small validation sample. The value of resolving or reducing the
+uncertainty regarding the superiority of the age-only model is the subject of
+value of information analysis (@sec-voi).
 
 **Giving the models.** `predicted_risk` takes, for one model, a vector of risks
 (`val$p_full`), the name of the column of `data` that holds them (`"p_full"`),
 or the fitted model (`fit_full`), from which voipred predicts the risks; for
 several models, a `list()` of these, mixed freely, e.g.
-`list(Full = fit_full, Age = "p_age")` (use `list()`, not `c()`, which joins
-vectors and takes fitted models apart). The common models (`glm`, `coxph`,
-`survreg`, random forests, ...) are predicted from automatically; for any
-other, give `predict_function` (see `?nb_val`). Each model is labelled by its
+`list(Full = fit_full, Age = "p_age")` (use `list()`, not `c()`). For the
+common fitted models (`glm`, `coxph`, `survreg`, random forests, ...), voipred
+computes the predicted risks itself from the model and the validation data;
+for any other model, give `predict_function`, a function that returns the
+risks (see `?nb_val`). Each model is labelled by its
 name in the list, otherwise by the column name or the name in the call.
 Results computed separately, on the same data and thresholds, can be
 combined with `c()`.
@@ -307,11 +319,14 @@ be added for binary outcomes with the `prior` argument of `nb_val()`:
 | `nb_beta()` | your own Beta priors, e.g. on the prevalence from earlier studies; the parts not given are Beta(0, 0) |
 | `nb_informative()` | the informative prior of bayesDCA [@cruz2025], whose priors on sensitivity and specificity change with the threshold |
 
-**When to use prior information.** It matters when the effective sample size
-is small, for example when most predicted risks are on one side of a
-threshold, so that few patients are treated (or untreated) there [@cruz2025].
-At other thresholds, and with reasonably large samples, priors change the
-results little.
+**When to use prior information.** Priors can be used when there are earlier
+data (e.g. from optimism-corrected internal validation, earlier external
+validation, or prevalence studies), and to improve the behaviour of EVPI with
+small sample sizes. When the effective sample size is small, for example when
+most predicted risks are on one side of a threshold, so that few patients are
+treated (or untreated) there [@cruz2025], priors may influence the results. At
+other thresholds, and with reasonably large samples, priors change the results
+little.
 
 **The informative prior.** Every model treats everyone at a threshold of 0
 (sensitivity 1, specificity 0) and no one at a threshold above all predicted
@@ -381,19 +396,25 @@ e
 with the highest expected net benefit gives $\max_s E(NB_s)$; knowing the true
 net benefits, one would always choose the truly best strategy, which gives
 $E(\max_s NB_s)$. EVPI is the difference, the expected loss in net benefit
-due to uncertainty. It is 0 when the best strategy is certain. The relative
-EVPI (`rEVPI`) compares the gain from perfect information with the gain from
-using the model(s) over the best default strategy: 1.10 means that perfect
-information would add 10% to it.
+due to uncertainty. It is 0 when the best strategy is certain. EVPI is in net
+true positives per patient, with the same interpretation at every threshold:
+an EVPI of 0.002 means that resolving the remaining uncertainty about which
+strategy is best, and choosing the optimal strategy with an infinite sample
+size, is expected to give 2 additional net true positives per 1,000 patients.
+The relative EVPI (`rEVPI`) puts this gain in perspective: the incremental net
+benefit obtainable after eliminating decision uncertainty, relative to the
+incremental net benefit of implementing the best strategy on current
+information (both over the best default strategy). For example, 1.10 means
+that perfect information would add 10% to the gain from the best model.
 
 ```{r evpi-summary}
 summary(e, thresholds = c(0.02, 0.05, 0.1, 0.2))
 plot(e)
 ```
 
-`plot(e, type = "relative")` draws the relative EVPI, which puts EVPI on a
-scale comparable across thresholds; the dashed line at 1 means no value of
-perfect information:
+`plot(e, type = "relative")` draws the relative EVPI; the dashed line at 1
+means no value of perfect information. A given relative EVPI corresponds to a
+different number of net true positives at different thresholds:
 
 ```{r evpi-relative}
 plot(e, type = "relative")
@@ -513,10 +534,12 @@ the range, where the informative prior expresses its assumptions.
 `nb_val()` can also give credible intervals of the net benefit, with
 `interval = 0.95` (from `n_sim` draws, as in @sec-voi). We do not recommend
 them for deciding whether to use a model: an interval shows the uncertainty of
-each net benefit on its own, while the decision depends on which strategy is
-best, and on whether more data could change that choice, which is what EVPI,
-P(useful) and P(best) measure (see also @vickers2023ci). For this reason,
-`nb_val()` and every method that shows the intervals give a warning.
+each net benefit on its own. The model with the highest expected net benefit
+should be chosen by a rational decision-maker, regardless of the statistical
+significance of the difference. The EVPI can help decide whether more data are
+needed to confirm that choice (see also @vickers2023ci). For this reason,
+`nb_val()` and every method that shows the intervals give a warning, shown
+below.
 
 ```{r ci}
 set.seed(1)
@@ -539,12 +562,12 @@ outcomes, see @sec-ci-surv.
 
 ## Survival outcome {#sec-survival}
 
-The same analyses for a survival outcome, where the event is the event by a
-time horizon and some patients are censored before it: net benefit and
-decision curves (with Kaplan-Meier, or with cIPCW when censoring is
+This section repeats the analyses for a survival outcome, where the event is
+the event by a time horizon and some patients are censored before it: net
+benefit and decision curves (with Kaplan-Meier, or with cIPCW when censoring is
 informative), the value of information analysis, credible intervals, and
-competing risks. The
-methods are those of @sec-binary; only what differs is explained here.
+competing risks. The methods are those of @sec-binary; only what differs is
+explained here.
 
 ### Net benefit and decision curves
 
@@ -753,10 +776,7 @@ $$\Delta NB \propto \sum_i n_i \, \Delta NB_i, \qquad
 The two can therefore favour different strategies: population net benefit can
 favour the model while population utility favours the comparator, or the
 reverse. This is possible only when the subgroup $\Delta NB_i$ do not all have
-the same sign. For two subgroups, the combinations of $(\Delta NB_1,
-\Delta NB_2)$ for which it happens form the **inconsistency region**, between
-the lines $y = -(n_1/n_2)\,x$ and $y = -(n_1 k_1)/(n_2 k_2)\,x$, and the
-**K-value**
+the same sign. For two subgroups, the **K-value**
 $$K = -\frac{n_2 \, \Delta NB_2}{n_1 \, \Delta NB_1}$$
 is the critical ratio $k_1/k_2$ at which the conclusion changes: when
 $k_1 > k_2$, population net benefit and utility favour different strategies if
@@ -770,20 +790,24 @@ is [@wang2026].
 |---|---|---|
 | 1 | Decision curve analysis within relevant subgroups | `nb_val(..., subgroup = )` |
 | 2 | Do the subgroup $\Delta NB_i$ have the same sign? If so, differences in $a - c$ cannot change the population conclusion | `summary(res)` |
-| 3 | If not: with external evidence on $k$, is $(\Delta NB_1, \Delta NB_2)$ in the inconsistency region? Without it, the K-value. For more than two subgroups: plausible values or ranges of the $k_i$ | `summary(res, k = )`, `plot(res, type = "region")` |
+| 3 | If not: with external evidence on $k$, do population net benefit and population utility favour the same strategy? Without it, the K-value. For more than two subgroups: plausible values or ranges of the $k_i$ | `summary(res, k = )` |
 
 The evidence on $k$ comes from the treatment effect: for a diagnostic model,
 the effect of treatment among people with the target disease; for a
 prognostic model, under the assumptions of @wang2026, the relative risk
-reduction (RRR) of the treatment in each subgroup.
+reduction of the treatment in each subgroup,
+$$RRR = 1 - \frac{\text{risk of the event with treatment}}{\text{risk of the event without treatment}},$$
+e.g. 0.28 when treatment lowers the risk by 28%.
 
-**Notation.** In the framework, $\Delta NB_i$ is the difference in net benefit
-between the model and a comparator that is the same strategy in every
-subgroup (by default treat all), so that the sums above compare two population
-strategies. voipred.dev calls it `diff_NB` (`diff_NB_<subgroup>`, and
-`diff_NB_population` for the size-weighted sum), to keep it apart from
-`delta_NB`, which compares the model with the best default strategy chosen in
-each group. The utility-weighted difference is `diff_utility`.
+**Notation.** Here, net benefit is calculated by comparing the model with a
+single comparator strategy used across all subgroups. In voipred.dev, this is
+termed `diff_NB` (`diff_NB_<subgroup>`, and `diff_NB_population` for the
+weighted average). This differs from `delta_NB`, which compares the model with
+the optimal default strategy in each subgroup. The utility-weighted version is
+`diff_utility`. By default, the comparator is the default strategy (treat all
+or treat none) that is best in the whole sample at most of the thresholds
+(treat none on a tie), the same at every threshold; `summary()` says which it
+is.
 
 ### Subgroups in GUSTO-I: age
 
@@ -807,51 +831,85 @@ res_age <- nb_val(data = val_age,
 ```
 
 **Steps 1 and 2.** `summary()` adds, for each threshold, the subgroup
-differences in net benefit against treat all, their size-weighted sum, and
-whether they have the same sign; `plot(type = "subgroups")` draws them:
+differences in net benefit against the comparator, their size-weighted sum,
+and whether they have the same sign (column `signs`); `plot(type = "subgroups")`
+draws them:
 
 ```{r subgroup-summary}
-summary(res_age, thresholds = c(0.02, 0.03, 0.04, 0.05, 0.06, 0.10))
+summary(res_age, thresholds = c(0.02, 0.05, 0.10, 0.20))
 plot(res_age, type = "subgroups")
 ```
 
 ```{r subgroup-numbers}
 #| include: false
-tg <- summary(res_age)$subgroups$table
+tg <- summary(res_age, comparator = "best default")$subgroups$table
 opp <- tg[!is.na(tg$signs) & tg$signs == "opposite", ]
-z_opp <- opp$threshold[which.min(abs(log(opp$K)))]
+nb_all_age <- res_age$estimates$NB_all
+ta <- res_age$estimates$threshold[nb_all_age > 0]
 ```
 
-At `r pct(min(opp$threshold))` to `r pct(max(opp$threshold))`, the model is
-better than treat all in one age group and worse in the other, so Step 3 is
-needed there; at the other thresholds the signs agree, and differences in
-$a - c$ between the age groups cannot change the conclusion.
+Against treat none, the default strategy that is best at most thresholds,
+the model is better in both age groups at every threshold. At the lowest
+thresholds (`r pct(min(ta))` to `r pct(max(ta))`), however, treat all is the
+best default strategy. `comparator = "best default"` compares the model with
+the default strategy that is best at each threshold; against treat all, the
+model is better in one age group and worse in the other at
+`r pct(min(opp$threshold))` to `r pct(max(opp$threshold))`, so Step 3 is
+needed there:
+
+```{r subgroup-best-default}
+summary(res_age, thresholds = opp$threshold, comparator = "best default")
+```
 
 **Step 3.** The K-values at these thresholds range from
 `r signif(min(opp$K), 2)` to `r signif(max(opp$K), 2)`: the conclusion would
 change only if $a - c$ in patients 65 and over were `r round(1 / max(opp$K))`
 to `r round(1 / min(opp$K))` times that in younger patients, so it is robust to
 plausible differences between the age groups. With evidence on $k$, give it
-as `k` (the values below are hypothetical, for illustration only);
-`diff_utility` is then the utility-weighted difference, and `consistent` says
-whether population net benefit and population utility favour the same
-strategy. `plot(type = "region")` locates the observed point relative to the
-inconsistency region at one threshold, as in @wang2026:
+as `k` (the values below are hypothetical, for illustration only). Two
+columns are then added: `diff_utility`, the utility-weighted difference
+$\sum_i n_i k_i \Delta NB_i$ (shown only with `k`, as it needs the $k_i$), and
+`consistent`, which is `TRUE` when population net benefit (`diff_NB_population`)
+and population utility (`diff_utility`) favour the same strategy, and `FALSE`
+when they favour different ones:
 
 ```{r subgroup-k}
-summary(res_age, thresholds = opp$threshold,
+summary(res_age, thresholds = opp$threshold, comparator = "best default",
         k = c(`under 65` = 0.30, `65 and over` = 0.20))
-plot(res_age, type = "region", threshold = z_opp,
-     k = c(`under 65` = 0.30, `65 and over` = 0.20))
 ```
+
+### Value of information and credible intervals within subgroups
+
+Each subgroup also has a complete result of its own (in
+`res_age$subgroups$results`), on which every function works. In particular,
+`evpi()` and `evsi()` of a result with subgroups also give EVPI and EVSI within
+each subgroup, which inform further validation in specific subgroups. This
+matters beyond utility heterogeneity: one would like to be equally sure that a
+model has benefit in majority and minority populations, e.g. the youngest and
+the oldest patients, women, ethnic minorities, or patients with a common
+comorbidity. Within-subgroup EVPI and EVSI remain valid when population net
+benefit and population utility disagree.
+
+```{r subgroup-voi}
+set.seed(12)
+e_age <- evpi(res_age, n_sim = 2000)
+summary(e_age, thresholds = c(0.02, 0.05, 0.10, 0.20))
+plot(e_age, subgroups = TRUE)
+```
+
+`evsi()` gives the EVSI of a future study within each subgroup in the same way
+(`plot(o, subgroup = "65 and over")` draws a subgroup's EVSI), and with
+`interval`, `nb_val()` gives the credible intervals of each subgroup's net
+benefit (in `as.data.frame()`).
 
 ### From published results
 
 Without patient data, `k_value()` computes the K-value from published
-subgroup differences in net benefit. In the case study of @wang2026, SCORE2 at
-a 3% threshold had a difference against treat all of $-0.00160$ in men and
-$0.00345$ in women (equal proportions assumed), and LDL-lowering therapy has
-RRRs of 0.28 in men and 0.15 in women:
+subgroup differences in net benefit, with the subgroups' shares in the target
+population if they are not equal (`shares`). In the case study of @wang2026,
+SCORE2 at a 3% threshold had a difference against treat all of $-0.00160$ in
+men and $0.00345$ in women (equal proportions assumed), and LDL-lowering
+therapy has relative risk reductions of 0.28 in men and 0.15 in women:
 
 ```{r subgroup-kvalue}
 k_value(c(Men = -0.0016, Women = 0.00345), k = c(Men = 0.28, Women = 0.15))
@@ -862,26 +920,27 @@ net benefit and population utility favour the same strategy, as in the paper.
 
 ### Interpreting conflicting signs
 
-Following @wang2026: when the subgroup estimates are precise, the subgroup
-conclusions may themselves be informative; when they are imprecise, the
-population-level decision curve analysis remains a reasonable starting point,
-but opposite signs are a warning that motivates Step 3. If the observed point
-falls in the inconsistency region, population net benefit should not be
-interpreted as a proxy for population utility. A negative subgroup difference
-may also come from miscalibration, which recalibration would be expected to
-remove [@vancalster2015]; the framework is for assessing the available
-evidence when the model cannot be updated.
+When a subgroup has a large sample size, the optimal strategy is best chosen
+within the subgroup. When subgroups are small or modest, the population-level
+decision curve analysis may remain a reasonable starting point, but more
+research may be needed; within-subgroup EVPI and EVSI quantify the value of
+that research, and they are valid even in the presence of inconsistency. In
+the presence of inconsistency, population utility rather than population net
+benefit should guide the decision on the optimal overall strategy.
+Inconsistency can in principle be resolved by recalibrating the prediction
+model within subgroups [@vancalster2015].
 
-**Options.** `summary()` and `plot()` take `comparator` (`"Treat All"` by
-default, as in the case study; `"Treat None"`, `"best default"` or another
-model), `shares` (the subgroup proportions in the target population, by
-default those of the sample) and `k`. With more than two subgroups there is no
-single K-value; give values or ranges for every subgroup, e.g.
-`k = list(A = c(0.2, 0.3), B = c(0.1, 0.2), C = c(0.2, 0.4))`, and `summary()`
-checks whether the utility-weighted sum can change sign. For survival outcomes,
-each subgroup uses the same estimator (Kaplan-Meier, or cIPCW with the
-censoring weights of the whole sample); the checks use the size-weighted sum.
-Credible intervals are not available with subgroups.
+**Options.** `summary()` and `plot()` take `comparator` (by default the best
+default strategy at most thresholds; `"Treat All"`, `"Treat None"`,
+`"best default"` or another model), `shares` (the subgroup proportions in the
+target population, by default those of the sample) and `k`. With more than
+two subgroups there is no single K-value; give values or ranges for every
+subgroup, e.g. `k = list(A = c(0.2, 0.3), B = c(0.1, 0.2), C = c(0.2, 0.4))`,
+and `summary()` checks whether the utility-weighted sum can change sign. For
+survival outcomes, each subgroup uses the same estimator (Kaplan-Meier, or
+cIPCW with the censoring weights of the whole sample); the checks use the
+size-weighted sum. `plot(type = "region", threshold = )` draws the
+inconsistency region of @wang2026 at one threshold, for readers of the paper.
 
 ## Reporting the results {#sec-reporting}
 
@@ -941,6 +1000,21 @@ Thresholds made with `seq()` are not exact decimals, so select them with
 `colors` (e.g. `colors = c(Full = "darkred")`) and `interactive = TRUE` (with
 the plotly package).
 
+### Smoothing the curves
+
+With a finite sample, decision curves and value of information curves are
+often jagged: moving the threshold changes the decision for a few patients at
+a time. The jaggedness can be informative, so the plots show the curves as
+estimated by default. `smooth = TRUE` smooths each curve over the thresholds
+(LOESS, span 0.25; a number between 0 and 1 sets the span), as recommended to
+smooth out statistical noise [@vickers2019]; treat all and treat none are not
+smoothed, and the estimates themselves are unchanged:
+
+```{r smooth}
+#| fig.height: 6.5
+plot(res, type = "delta", evpi = e, smooth = TRUE)
+```
+
 ## Choosing the options {#sec-options}
 
 | Choice | Argument | Recommendation |
@@ -955,7 +1029,8 @@ the plotly package).
 | Unit | `net_FP_avoided` and `plot(type = "fp_avoided")` for the net benefit; `unit = "fp_avoided"` for EVPI and EVSI | net false positives avoided when the default is to treat everyone; net true positives (default) otherwise |
 | Case weights | `weights` in `nb_val()` | for samples that do not represent the target population in equal proportions (e.g. oversampled events): the inverse of the sampling probability |
 | Credible intervals | `interval` in `nb_val()` | not needed for the decision; use the value of information measures |
-| Subgroups | `subgroup` in `nb_val()`; `k`, `comparator`, `shares` in `summary()` | for clinically relevant subgroups that are large or may differ in $a - c$ (e.g. treatment effect) |
+| Subgroups | `subgroup` in `nb_val()`; `k`, `comparator`, `shares` in `summary()` | for clinically relevant subgroups that are large or may differ in $a - c$ (e.g. treatment effect), and to check the evidence in each subgroup with `evpi()` and `evsi()` |
+| Smoothing | `smooth` in `plot()` | off (default); `smooth = TRUE` to smooth out statistical noise in the curves |
 
 The help pages give the details of every function and argument (see the
 Reference).

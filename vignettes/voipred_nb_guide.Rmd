@@ -732,6 +732,7 @@ nb_val(data = df_val_binary, predicted_risk = df_val_binary$p_glm[-1], outcome =
 | `colors` | Optional colours of the curves: named by label (e.g. `c(Logistic = "darkred", "Treat All" = "grey50")`; the others keep theirs), or unnamed, one per model in order. By default a model has the same colour in every plot. |
 | `per` | Scale of the net benefit: the number of patients it is expressed per (default 1; e.g. `100000`). The y axis says "(per 100,000 patients)". |
 | `bands` | `FALSE` (default): the curves only. `TRUE`: also the credible intervals (computed with `nb_val(interval = )`) as shaded bands; for a result without them, an error says to compute them with `nb_val(interval = 0.95)`. |
+| `smooth` | `FALSE` (default): the curves as estimated. `TRUE`: smoothed over the thresholds (LOESS, span 0.25), or a number for the span; treat all and treat none are not smoothed. |
 | `interactive` | `TRUE` for an interactive plot (needs the plotly package). |
 
 See `?plot.voipred_nb` for details. The plot is a ggplot object, so it can be

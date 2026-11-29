@@ -4,7 +4,7 @@
 \alias{plot.voipred_p_useful}
 \title{Plot the probability that a model is useful}
 \usage{
-\method{plot}{voipred_p_useful}(x, ..., labels = NULL, colors = NULL, interactive = FALSE)
+\method{plot}{voipred_p_useful}(x, ..., labels = NULL, colors = NULL, smooth = FALSE, interactive = FALSE)
 }
 \arguments{
 \item{x}{The P(useful) of a result of \code{\link[=evpi]{evpi()}}, \code{e$p_useful}.}
@@ -19,6 +19,14 @@ Default: the models' labels (or the argument names).}
 \item{colors}{Optional colours of the curves, instead of the defaults:
 named by label, e.g. \code{c(Full = "darkred")}, or unnamed, one per curve in
 order.}
+
+\item{smooth}{\code{FALSE} (default): the curves as estimated. \code{TRUE}: curves
+smoothed over the thresholds with LOESS (span 0.25), as recommended by
+Vickers et al. to smooth out statistical noise; or a number between 0 and
+1, the LOESS span. Each curve stays within the range of its values (EVPI
+non-negative, probabilities within 0 and 1); treat all and treat none are
+not smoothed. The jagged curves can also be informative, so the default is
+not to smooth.}
 
 \item{interactive}{\code{TRUE} for an interactive plot (needs the plotly
 package). Default \code{FALSE}.}

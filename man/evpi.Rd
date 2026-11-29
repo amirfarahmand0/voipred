@@ -70,7 +70,13 @@ gain from using the model(s), both relative to the best default strategy:
 \deqn{rEVPI = \frac{ENB_{perfect} - \max\{0, E(NB_{all})\}}
                   {ENB_{current} - \max\{0, E(NB_{all})\}}.}
 For example, 1.25 means that perfect information would give 25\% more net
-benefit than using the best model now. It is \code{Inf} when no model is better
+benefit than using the best model now. EVPI itself is on the same scale at
+every threshold (net true positives per patient: an EVPI of 0.002 is 2 net
+true positives per 1,000 patients, whatever the threshold); relative EVPI
+instead puts the gain from eliminating decision uncertainty in perspective,
+relative to the gain from using the best strategy on current information,
+so a given relative EVPI is a different number of net true positives at
+different thresholds. It is \code{Inf} when no model is better
 than the default strategies in expectation (the denominator is 0) and EVPI
 is positive, and \code{NA} when both are 0.
 

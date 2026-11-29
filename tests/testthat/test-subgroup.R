@@ -64,7 +64,7 @@ test_that("same signs: never inconsistent, whatever k", {
   f <- glm(gusto_formula, family = binomial, data = g$dev)
   v$p <- unname(predict(f, v, type = "response"))
   res <- nb_val(v, "p", "day30", thresholds = c(0.05, 0.1), label = "Full", subgroup = "sex")
-  t <- summary(res)$subgroups$table
+  t <- summary(res, comparator = "Treat All")$subgroups$table
   same <- t$signs == "same"
   for (kk in list(c(male = 1, female = 10), c(male = 10, female = 1))) {
     tk <- summary(res, k = kk)$subgroups$table
@@ -140,8 +140,9 @@ test_that("subgroup can be a column, columns, a factor or a logical vector", {
   expect_error(nb_val(d, "p", "y", subgroup = seq_len(200) / 200), "numeric with .* different values")
   expect_error(nb_val(d, "p", "y", subgroup = rep("a", 200)), "only one subgroup")
   expect_error(nb_val(d, "p", "y", subgroup = c("group", "nope")), "not in `data`")
-  expect_error(nb_val(d, "p", "y", subgroup = "group", interval = 0.95),
-               "not available with `subgroup`")
+  # credible intervals work with subgroups (each subgroup gets its own)
+  expect_s3_class(suppressWarnings(nb_val(d, "p", "y", thresholds = 0.0625, subgroup = "group",
+                                          interval = 0.95, n_sim = 50)), "voipred_nb")
 })
 
 test_that("print(), as.data.frame(), plots, c() and survival outcomes", {

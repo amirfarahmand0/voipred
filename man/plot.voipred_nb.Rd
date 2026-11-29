@@ -16,9 +16,10 @@
   bands = FALSE,
   threshold = NULL,
   model = NULL,
-  comparator = "Treat All",
+  comparator = NULL,
   k = NULL,
   shares = NULL,
+  smooth = FALSE,
   interactive = FALSE
 )
 }
@@ -70,6 +71,14 @@ result's), and the model (default: the first).}
 
 \item{comparator, k, shares}{For \code{type = "subgroups"} and \code{"region"}: as in
 \code{\link[=summary.voipred_nb]{summary.voipred_nb()}}.}
+
+\item{smooth}{\code{FALSE} (default): the curves as estimated. \code{TRUE}: curves
+smoothed over the thresholds with LOESS (span 0.25), as recommended by
+Vickers et al. to smooth out statistical noise; or a number between 0 and
+1, the LOESS span. Each curve stays within the range of its values (EVPI
+non-negative, probabilities within 0 and 1); treat all and treat none are
+not smoothed. The jagged curves can also be informative, so the default is
+not to smooth.}
 
 \item{interactive}{\code{TRUE} for an interactive plot (needs the plotly
 package). Default \code{FALSE}.}

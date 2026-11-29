@@ -46,10 +46,10 @@ test_that("plot(type = \"fp_avoided\")", {
   cs <- fp_case()
   p <- plot(cs$res, type = "fp_avoided")
   expect_s3_class(p, "ggplot")
-  expect_equal(p$labels$y, "Net false positives avoided (against treat all)")
+  expect_equal(p$labels$y, "Net false positives avoided vs treat all (per patient)")
   expect_equal(sort(unique(as.character(p$data$label))), c("Age", "Full"))
   expect_equal(plot(cs$res, type = "fp_avoided", per = 100)$labels$y,
-               "Net false positives avoided (per 100 patients)")
+               "Net false positives avoided vs treat all (per 100 patients)")
   b <- ggplot2::ggplot_build(p)$plot$data
   e <- cs$res$estimates
   expect_equal(b$value[b$label == "Full"], e$net_FP_avoided[e$model == "Full" & e$threshold > 0])
@@ -88,13 +88,13 @@ test_that("EVPI and EVSI in net false positives avoided (unit = \"fp\")", {
   expect_equal(d$EVPI_fp_avoided, e$estimates$EVPI / odds)
   expect_equal(d$EVPI, e$estimates$EVPI)                    # per-patient column kept
   expect_false("EVPI_fp_avoided" %in% names(as.data.frame(e)))
-  expect_equal(plot(e, unit = "fp_avoided")$labels$y, "EVPI (net false positives avoided)")
+  expect_equal(plot(e, unit = "fp_avoided")$labels$y, "EVPI (net false positives avoided per patient)")
   expect_output(print(e, unit = "fp_avoided"), "in net false positives avoided")
   set.seed(3)
   o <- evsi(res, future_n = c(500, 2000), n_sim = 100)
   so <- summary(o, thresholds = 0.05, unit = "fp_avoided")
   expect_equal(so$table$EVSI, summary(o, thresholds = 0.05)$table$EVSI / (0.05 / 0.95))
   expect_true(all(c("EVSI_fp_avoided", "EVPI_fp_avoided") %in% names(as.data.frame(o, unit = "fp_avoided"))))
-  expect_equal(plot(o, unit = "fp_avoided")$labels$y, "EVSI (net false positives avoided)")
+  expect_equal(plot(o, unit = "fp_avoided")$labels$y, "EVSI (net false positives avoided per patient)")
   expect_error(summary(e, unit = "x"), "`unit` must be \"tp\"")
 })
