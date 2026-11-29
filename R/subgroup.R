@@ -380,8 +380,8 @@ print.voipred_k_value <- function(x, ...) {
         "indifferent, and population utility decides.\n", sep = "")
   } else {
     cat("Population NB and population utility favour different strategies if ", ratio,
-        " is ", if (x$K > 1) "above " else "below ", fmt_num(x$K), " (the K-value lies ",
-        "between 1 and ", ratio, ").\n", sep = "")
+        " is ", if (x$K > 1) "above " else "below ", fmt_num(x$K), " (i.e. when the ",
+        "K-value lies between 1 and ", ratio, ").\n", sep = "")
   }
   if (!is.null(x$k)) {
     r <- unname(x$k[1] / x$k[2])
