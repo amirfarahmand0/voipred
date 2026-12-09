@@ -74,6 +74,34 @@ test_that("outcome can be a column name, a vector, logical, or a factor", {
   expect_equal(nb_val(toy, fixed_model(toy$p), f01, thresholds = 0.3)$estimates$NB_model, ref$NB_model)
 })
 
+test_that("a threshold given twice is used once, with a message", {
+  expect_message(r <- nb_val(toy, "p", "y", thresholds = c(0.1, 0.3, 0.1, 0.3, 0.2)),
+                 "duplicates \\(0.1, 0.3\\): each threshold is used once")
+  expect_equal(r$estimates$threshold, c(0.1, 0.3, 0.2))
+  expect_equal(r$estimates, nb_val(toy, "p", "y", thresholds = c(0.1, 0.3, 0.2))$estimates)
+  # thresholds that differ only by rounding error are the same threshold
+  expect_message(r2 <- nb_val(toy, "p", "y", thresholds = c(0.3, 0.1 + 0.2)), "duplicates")
+  expect_equal(nrow(r2$estimates), 1)
+  expect_no_message(nb_val(toy, "p", "y", thresholds = c(0.1, 0.2)))
+})
+
+test_that("the header names the event level of a factor outcome", {
+  yn <- factor(ifelse(toy$y == 1, "yes", "no"), levels = c("yes", "no"))
+  r <- nb_val(toy, "p", yn, thresholds = 0.2)
+  expect_equal(r$outcome$event_level, "no")                 # the second level, as in glm()
+  expect_match(capture.output(print(r))[1], "binary (event = \"no\"), n = ", fixed = TRUE)
+  expect_match(capture.output(print(summary(r)))[1], "event = \"no\"", fixed = TRUE)
+  r1 <- nb_val(toy, "p", factor(toy$y, levels = c(1, 0)), thresholds = 0.2)
+  expect_equal(r1$outcome$event_level, "1")
+  # not a factor: nothing to name
+  r0 <- nb_val(toy, "p", "y", thresholds = 0.2)
+  expect_null(r0$outcome$event_level)
+  expect_match(capture.output(print(r0))[1], "binary, n = ", fixed = TRUE)
+  # value-of-information headers name it too, and results still combine
+  set.seed(1)
+  expect_match(capture.output(print(evpi(r, n_sim = 50)))[1], "event = \"no\"", fixed = TRUE)
+})
+
 test_that("weights: all ones equal no weights, integer weights equal duplicated rows", {
   z <- seq(0, 0.9, by = 0.1)
   expect_equal(nb_val(toy, fixed_model(toy$p), "y", z, weights = rep(1, 5))$estimates$NB_model,

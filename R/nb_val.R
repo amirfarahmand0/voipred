@@ -230,7 +230,9 @@
 #' @param outcome The observed outcome, one per row of `data`:
 #'   * binary: a column name (`"y"`), a vector, or a one-sided formula
 #'     (`~ y`); 0/1, logical (`TRUE` is the event) or a two-level factor (the
-#'     event is level `"1"` if present, otherwise the second level);
+#'     event is level `"1"` if present, otherwise the second level, as in
+#'     `glm()`; the first line of every output names it, e.g.
+#'     `event = "yes"`, so check it there);
 #'   * survival: `~ Surv(time, status)` (or a `Surv` object, or the name of a
 #'     `Surv` column), with status 1 = event and 0 = censored;
 #'   * competing risks: `~ Surv(time, status)` where `status` is a **factor**
@@ -241,7 +243,7 @@
 #'   Formulas are evaluated in `data`. Only right-censored outcomes are
 #'   supported; missing or negative times and missing statuses are errors.
 #' @param thresholds Risk thresholds in \[0, 1), in any order (kept as
-#'   given). At threshold `z` a patient is treated when the predicted risk is
+#'   given). A threshold given more than once is used once, with a message. At threshold `z` a patient is treated when the predicted risk is
 #'   `>= z`; a risk of exactly 0 is never treated.
 #' @param horizon Survival and competing-risks outcomes only (required
 #'   there, an error for a binary outcome): the time by which the risk is
@@ -374,7 +376,8 @@
 #'   * `outcome`: the outcome type (`"binary"`, `"survival"` or
 #'     `"competing"`), the number of patients `n`, the `prevalence` (binary:
 #'     the posterior mean event rate; survival: the estimated risk of the
-#'     event, or of `cause`, by the horizon), `events` (binary), and for
+#'     event, or of `cause`, by the horizon), `events` (binary), `event_level` (binary, when
+#'     the outcome is a factor: the level counted as the event), and for
 #'     survival outcomes `horizon`, `cause` and `censoring` (`"km"` or
 #'     `"cipcw"`);
 #'   * `risk`: the predicted risks, a matrix with one row per row of `data`
@@ -570,6 +573,7 @@ nb_val <- function(data, predicted_risk = NULL, outcome,
     }
     observed <- list(y = info$y)
     outcome_info$events <- if (is.null(w)) sum(info$y) else NA_real_
+    outcome_info$event_level <- info$event_level
     counts <- do.call(rbind, lapply(seq_len(M), function(m)
       binary_counts(info$y, P[, m], thresholds, w, labels[m])))
   } else {
@@ -823,6 +827,15 @@ check_thresholds <- function(thresholds) {
     stop("`thresholds` must be a non-empty numeric vector.", call. = FALSE)
   if (any(thresholds < 0 | thresholds >= 1))
     stop("`thresholds` must lie in [0, 1).", call. = FALSE)
+  # a threshold given twice would give two rows, and in evpi() two columns of
+  # draws, for the same threshold: each threshold is kept once
+  dup <- duplicated(round(thresholds, 10))
+  if (any(dup)) {
+    message("`thresholds` has duplicates (",
+            paste(format(unique(thresholds[dup]), trim = TRUE), collapse = ", "),
+            "): each threshold is used once.")
+    thresholds <- thresholds[!dup]
+  }
   thresholds
 }
 
@@ -863,8 +876,14 @@ parse_outcome <- function(outcome, data) {
     y <- outcome
   }
   if (inherits(y, "Surv")) return(parse_surv(y, n))
-  list(type = "binary", y = binary_outcome(y, n))
+  # for a factor, the level counted as the event (shown in the headers)
+  list(type = "binary", y = binary_outcome(y, n),
+       event_level = if (is.factor(y) && nlevels(y) == 2) binary_event(y))
 }
+
+# The level of a two-level factor outcome that is the event: "1" if it is a
+# level, otherwise the second level.
+binary_event <- function(y) if ("1" %in% levels(y)) "1" else levels(y)[2]
 
 binary_outcome <- function(y, n) {
   if (length(y) != n)
@@ -874,8 +893,7 @@ binary_outcome <- function(y, n) {
   if (is.factor(y)) {
     if (nlevels(y) != 2)
       stop("A factor outcome must have exactly two levels.", call. = FALSE)
-    ev <- if ("1" %in% levels(y)) "1" else levels(y)[2]
-    y <- as.integer(y == ev)
+    y <- as.integer(y == binary_event(y))
   } else if (is.logical(y)) {
     y <- as.integer(y)
   } else {

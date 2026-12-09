@@ -2,7 +2,7 @@
 # altdoc and Quarto, from the package root:  Rscript altdoc/build_site.R
 # The site is built in a temporary copy of the package, in which the tutorial
 # (vignettes/articles/voipred.qmd) is the only vignette (the collaborator guides
-# in vignettes/ are not on the website) and altdoc/home.md is the home page.
+# in vignettes/articles/ are not on the website) and altdoc/home.md is the home page.
 # The result is written to docs/, to be copied to the website repository.
 pkg <- normalizePath(".")
 tmp <- file.path(tempdir(), "voipred_site")

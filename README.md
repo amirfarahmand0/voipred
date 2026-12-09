@@ -35,9 +35,9 @@ Xcode command line tools on macOS).
 Detailed guides that go through every option and check (the tutorial above is
 the main documentation):
 
-- [Net benefit guide](vignettes/voipred_nb_guide.Rmd)
+- [Net benefit guide](vignettes/articles/voipred_nb_guide.Rmd)
   ([rendered](reports/voipred_nb_guide.html))
-- [Value of information guide](vignettes/voipred_voi_guide.Rmd)
+- [Value of information guide](vignettes/articles/voipred_voi_guide.Rmd)
   ([rendered](reports/voipred_voi_guide.html))
 - [Tests and messages](reports/voipred_nb_tests_and_messages.pdf) (October 2026
   version): the tests (checked against dcurves, the modelling packages' own

@@ -41,7 +41,9 @@ of risks, a column name or a fitted model, e.g.
 \itemize{
 \item binary: a column name (\code{"y"}), a vector, or a one-sided formula
 (\code{~ y}); 0/1, logical (\code{TRUE} is the event) or a two-level factor (the
-event is level \code{"1"} if present, otherwise the second level);
+event is level \code{"1"} if present, otherwise the second level, as in
+\code{glm()}; the first line of every output names it, e.g.
+\code{event = "yes"}, so check it there);
 \item survival: \code{~ Surv(time, status)} (or a \code{Surv} object, or the name of a
 \code{Surv} column), with status 1 = event and 0 = censored;
 \item competing risks: \code{~ Surv(time, status)} where \code{status} is a \strong{factor}
@@ -54,7 +56,7 @@ Formulas are evaluated in \code{data}. Only right-censored outcomes are
 supported; missing or negative times and missing statuses are errors.}
 
 \item{thresholds}{Risk thresholds in [0, 1), in any order (kept as
-given). At threshold \code{z} a patient is treated when the predicted risk is
+given). A threshold given more than once is used once, with a message. At threshold \code{z} a patient is treated when the predicted risk is
 \verb{>= z}; a risk of exactly 0 is never treated.}
 
 \item{horizon}{Survival and competing-risks outcomes only (required
@@ -200,7 +202,8 @@ priors used at each threshold, for the sensitivity and specificity
 \item \code{outcome}: the outcome type (\code{"binary"}, \code{"survival"} or
 \code{"competing"}), the number of patients \code{n}, the \code{prevalence} (binary:
 the posterior mean event rate; survival: the estimated risk of the
-event, or of \code{cause}, by the horizon), \code{events} (binary), and for
+event, or of \code{cause}, by the horizon), \code{events} (binary), \code{event_level} (binary, when
+the outcome is a factor: the level counted as the event), and for
 survival outcomes \code{horizon}, \code{cause} and \code{censoring} (\code{"km"} or
 \code{"cipcw"});
 \item \code{risk}: the predicted risks, a matrix with one row per row of \code{data}

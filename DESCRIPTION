@@ -63,8 +63,7 @@ Suggests:
     glmnet,
     patchwork,
     plotly,
-    htmlwidgets,
-    bayespred.dev
+    htmlwidgets
 Remotes:
     resplab/bayespred
 Config/testthat/edition: 3

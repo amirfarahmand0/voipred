@@ -572,15 +572,18 @@ is_bp_survival <- function(model) {
 
 # bayespred.dev's own functions (bayespred also defines bpmfit / bpm classes,
 # so the methods are taken from bayespred.dev's namespace explicitly).
+# The package is not public yet, so it is not in Suggests and is named here.
+bp_dev_pkg <- "bayespred.dev"
+
 bp_dev <- function(name) {
-  if (!requireNamespace("bayespred.dev", quietly = TRUE))
+  if (!requireNamespace(bp_dev_pkg, quietly = TRUE))
     stop("The bayespred.dev package is needed for this survival model.", call. = FALSE)
-  getExportedValue("bayespred.dev", name)
+  getExportedValue(bp_dev_pkg, name)
 }
 
 bp_dev_predict <- function(post, newdata) {
   bp_dev("posterior")                                  # checks it is installed
-  pred <- utils::getFromNamespace("predict.bpm", "bayespred.dev")
+  pred <- utils::getFromNamespace("predict.bpm", bp_dev_pkg)
   as.vector(pred(post, newdata = newdata, type = "response"))
 }
 

@@ -820,7 +820,8 @@ nb_header <- function(x) {
 outcome_text <- function(o, weights = NULL) {
   w <- if (!is.null(weights)) " (case weights)" else ""
   switch(o$type,
-    binary = paste0("binary, n = ", o$n, w),
+    binary = paste0("binary", if (!is.null(o$event_level)) paste0(" (event = \"", o$event_level, "\")"),
+                    ", n = ", o$n, w),
     survival = paste0("survival, horizon ", format(o$horizon), ", n = ", o$n, w),
     competing = paste0("competing risks (cause ", o$cause, "), horizon ",
                        format(o$horizon), ", n = ", o$n, w))
