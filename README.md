@@ -19,7 +19,7 @@ Reference page for every function.
 
 ```r
 # install.packages("remotes")
-remotes::install_github("amirfarahmand0/voipred_dev", upgrade = "never")
+remotes::install_github("amirfarahmand0/voipred", upgrade = "never")
 library(voipred)
 ```
 

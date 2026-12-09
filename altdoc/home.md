@@ -24,7 +24,7 @@ remaining uncertainty matters for the decision of whether to use them.
 
 ```r
 # install.packages("remotes")
-remotes::install_github("amirfarahmand0/voipred_dev")
+remotes::install_github("amirfarahmand0/voipred")
 library(voipred)
 ```
 

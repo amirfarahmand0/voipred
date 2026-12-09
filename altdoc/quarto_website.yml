@@ -5,7 +5,7 @@ project:
 website:
   title: "voipred"
   site-url: https://amirfarahmand0.github.io/voipred/
-  repo-url: https://github.com/amirfarahmand0/voipred_dev
+  repo-url: https://github.com/amirfarahmand0/voipred
   page-navigation: true
   navbar:
     search: true
@@ -16,7 +16,7 @@ website:
         href: man/nb_val.qmd
     right:
       - icon: github
-        href: https://github.com/amirfarahmand0/voipred_dev
+        href: https://github.com/amirfarahmand0/voipred
         aria-label: voipred on GitHub
   sidebar:
     collapse-level: 1

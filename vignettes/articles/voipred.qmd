@@ -101,7 +101,7 @@ voipred is installed from GitHub:
 ```{r install}
 #| eval: false
 # install.packages("remotes")
-remotes::install_github("amirfarahmand0/voipred_dev")
+remotes::install_github("amirfarahmand0/voipred")
 library(voipred)
 ```
 
