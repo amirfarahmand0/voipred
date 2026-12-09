@@ -499,7 +499,7 @@ if (!nzchar(Sys.getenv(&quot;_R_CHECK_PACKAGE_NAME_&quot;))) {
     message(&quot;voipred is already loaded in this R session, so it is not updated: &quot;,
             &quot;knit the guide, or restart R (Session &gt; Restart R) first.&quot;)
   } else {
-    tryCatch(remotes::install_github(&quot;amirfarahmand0/voipred_dev&quot;, upgrade = &quot;never&quot;,
+    tryCatch(remotes::install_github(&quot;amirfarahmand0/voipred&quot;, upgrade = &quot;never&quot;,
                                      lib = lib),
              error = function(e) message(&quot;voipred could not be updated (&quot;,
                                          conditionMessage(e), &quot;); the installed version is used.&quot;))
