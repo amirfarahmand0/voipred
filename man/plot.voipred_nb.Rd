@@ -63,14 +63,21 @@ default can be set with \code{options(voipred.per = )}.}
 intervals of the results (computed with \code{nb_val(interval = )}), as shaded
 bands around each model's curve (and Treat All in the decision curve), in
 the curves' colours; interactive plots then show the interval when
-hovering. Like every use of credible intervals, \code{bands = TRUE} warns and
-recommends value-of-information analysis.}
+hovering. With \code{type = "subgroups"}, the bands are the intervals of the
+subgroup differences against the comparator (and of the population
+difference when \code{shares} is not set). The result must have intervals:
+otherwise \code{bands = TRUE} stops and says how to compute them.
+\code{type = "region"} shows one point at one threshold and has no bands
+(\code{bands = TRUE} is an error there). Like every use of credible intervals,
+\code{bands = TRUE} warns and recommends value-of-information analysis.}
 
 \item{threshold, model}{For \code{type = "region"}: the threshold (one of the
 result's), and the model (default: the first).}
 
 \item{comparator, k, shares}{For \code{type = "subgroups"} and \code{"region"}: as in
-\code{\link[=summary.voipred_nb]{summary.voipred_nb()}}.}
+\code{\link[=summary.voipred_nb]{summary.voipred_nb()}}. The default comparator is \code{"best default"} (treat
+all or treat none, whichever is better in the whole sample at each
+threshold); the axis title and the title of the region plot name it.}
 
 \item{smooth}{\code{FALSE} (default): the curves as estimated. \code{TRUE}: curves
 smoothed over the thresholds with LOESS (span 0.25), as recommended by
@@ -110,8 +117,10 @@ dashed line at 0. Above 0 the model is better than both default
 strategies.
 }
 
-Results drawn together must come from the same data, outcome, horizon,
-cause, censoring method, prior and thresholds (voipred checks this).
+Results drawn together must come from the same data (the same patients in
+the same order), outcome, horizon, cause, censoring method, prior and
+thresholds (voipred checks this and stops otherwise; see
+\link[=c.voipred_nb]{c()}).
 Thresholds where the net benefit is \code{NA} are left out. Each curve is named
 by its \code{label} (see \code{\link[=nb_val]{nb_val()}}), unless \code{labels} is given; a model has the same
 colour in both types of plot.

@@ -23,17 +23,23 @@
 #' show the interval of `NB_model` and of `delta_NB` after each of them, e.g.
 #' `95% CrI (0.0208, 0.0596)`, the header says how they were computed, and
 #' `as.data.frame()` has the bounds (`NB_model_lower`, `NB_model_upper`, ...);
-#' `plot(bands = TRUE)` draws them as bands.
+#' `plot(bands = TRUE)` draws them as bands. With subgroups, the subgroup
+#' differences in net benefit get their intervals too: `summary()` shows them
+#' after each difference, e.g. `95% CrI (male)`, `as.data.frame()` has
+#' `diff_NB_lower` and `diff_NB_upper`, and
+#' `plot(type = "subgroups", bands = TRUE)` draws them.
 #'
 #' @param object,x A result of [nb_val()].
 #' @param comparator,k,shares For a result with subgroups (`nb_val(subgroup =
 #'   )`, see "Subgroups" in [nb_val()]): the comparator of the subgroup
-#'   differences in net benefit, the same strategy in every subgroup. Default
-#'   (`NULL`): the default strategy (treat all or treat none) that is best in the
-#'   whole sample at most of the thresholds, treat none on a tie, the same at
-#'   every threshold (`summary()` says which); or `"Treat All"`, `"Treat None"`,
-#'   `"best default"` (treat all or treat none, whichever is better in the whole
-#'   sample at each threshold) or another model; `k`, the incremental utility of a
+#'   differences in net benefit, the same strategy in every subgroup at a
+#'   threshold. Default (`NULL`): `"best default"`, treat all or treat none,
+#'   whichever has the larger net benefit in the whole sample at each threshold
+#'   (treat none on a tie), so the comparator can change from one threshold to
+#'   the next; `summary()` says at which thresholds it is treat all and at which
+#'   treat none, and `as.data.frame()` names it in the column `comparator`. Or
+#'   `"Treat All"`, `"Treat None"` (the same at every threshold) or another
+#'   model of the result. `k`, the incremental utility of a
 #'   true positive relative to a false negative (\eqn{a - c}) in each subgroup,
 #'   e.g. the relative risk reduction of the treatment: values named by
 #'   subgroup, e.g. `c(male = 0.28, female = 0.15)`, or (any number of
@@ -46,6 +52,9 @@
 #'   they have the same sign, the K-value (two subgroups) and, with `k`, the
 #'   utility-weighted difference (`diff_utility`) and whether population net benefit
 #'   and population utility favour the same strategy (`consistent`).
+#'   `as.data.frame()` uses `comparator` and `shares` in the same way for its
+#'   columns `comparator` and `diff_NB` (see Value); they are an error for a
+#'   result without subgroups.
 #' @param thresholds Optional thresholds to show in the table (among those of
 #'   the result); default: all, of which the first 10 are printed.
 #' @param n Number of thresholds printed. Default 10.
@@ -63,9 +72,25 @@
 #' @return `summary()`: an object of class `summary.voipred_nb`, printed as
 #'   shown: the best strategy at each threshold, the largest `delta_NB` of
 #'   each model, and the table (columns `threshold`, `model`, `Se`, `Sp`,
-#'   `NB_model`, `NB_all`, `NB_none`, `delta_NB`). `as.data.frame()`: the
+#'   `NB_model`, `NB_all`, `NB_none`, `delta_NB`, `net_FP_avoided`); with
+#'   subgroups, its `subgroups` element has the lines of the report, the table
+#'   of the checks (`table`: `diff_NB_<subgroup>`, `diff_NB_population`,
+#'   `same_sign`, `K`, with `k` also `diff_utility` and `consistent`, and with
+#'   credible intervals `diff_NB_<subgroup>_lower` and `_upper`;
+#'   `diff_NB_population_lower` and `_upper` are from the draws of the whole
+#'   sample, so they are given only when `shares` is not set) and the
+#'   comparator used. `as.data.frame()`: the
 #'   `estimates` data frame (columns `threshold`, `model`, `NB_model`,
-#'   `NB_all`, `NB_none`, `delta_NB`).
+#'   `NB_all`, `NB_none`, `delta_NB`, `net_FP_avoided`, with credible intervals
+#'   also the bounds). With subgroups, one row per threshold, model and
+#'   subgroup, with the columns `subgroup` (`"All"` for the whole sample), `n`,
+#'   and the same differences as `summary()`: `comparator` (the comparator's
+#'   name at that threshold) and `diff_NB`, the difference in net benefit
+#'   against it in that subgroup (in the rows of `"All"`, the share-weighted
+#'   population difference; `NA` in the rows of a model that is itself the
+#'   comparator), with credible intervals also `diff_NB_lower` and
+#'   `diff_NB_upper`. `delta_NB` remains the difference against each group's
+#'   own best default strategy, so it can differ from `diff_NB`.
 #' @details The best strategy at a threshold is the model with the largest
 #'   `delta_NB` if it is positive, otherwise treat all if its net benefit is
 #'   positive, otherwise treat none. For a binary outcome, sensitivity and
@@ -184,7 +209,8 @@ summary.voipred_nb <- function(object, thresholds = NULL,
     zs <- unique(st$threshold)[select_rows(unique(st$threshold), thresholds)]
     st <- st[vapply(st$threshold, function(t) any(abs(t - zs) < 1e-9), logical(1)), ,
              drop = FALSE]
-    sub <- list(lines = subgroup_lines(chk), table = st, check = chk)
+    sub <- list(lines = subgroup_lines(chk), table = st, check = chk,
+                level = object$interval$level)
   }
   structure(list(header = with_per(nb_header(object), per), subgroups = sub,
                  best = paste("Best strategy:", segments_text(z[o], best[o])),
@@ -202,19 +228,43 @@ print.summary.voipred_nb <- function(x, n = 10, ...) {
              "summary(x, thresholds = ) to choose", per_threshold = TRUE)
   if (!is.null(x$subgroups)) {
     cat("\n", paste(x$subgroups$lines, collapse = "\n"), "\n\n", sep = "")
-    print_rows(x$subgroups$table, if (x$all_rows) n else Inf,
+    print_rows(subgroup_ci_text(x$subgroups$table, x$subgroups$level),
+               if (x$all_rows) n else Inf,
                "summary(x, thresholds = ) to choose", per_threshold = TRUE)
   }
   invisible(x)
 }
 
+# The subgroup table of summary() as printed: the bounds of each difference
+# (columns diff_NB_<subgroup>_lower and _upper, kept as numbers in the summary)
+# as one text column after it, e.g. "95% CrI (male)".
+subgroup_ci_text <- function(tab, level) {
+  lower <- grep("^diff_NB_.*_lower$", names(tab), value = TRUE)
+  if (!length(lower) || is.null(level)) return(tab)
+  for (lo in lower) {
+    k <- sub("_lower$", "", lo)
+    hi <- paste0(k, "_upper")
+    name <- paste0(format(100 * level, trim = TRUE), "% CrI (", sub("^diff_NB_", "", k), ")")
+    i <- match(k, names(tab))
+    txt <- ci_text(tab[[lo]], tab[[hi]], tab[[k]])
+    tab <- cbind(tab[seq_len(i)], stats::setNames(data.frame(txt), name),
+                 tab[setdiff(names(tab)[-seq_len(i)], c(lo, hi))])
+  }
+  tab
+}
+
 #' @rdname summary.voipred_nb
 #' @export
 as.data.frame.voipred_nb <- function(x, row.names = NULL, optional = FALSE,
-                                     per = getOption("voipred.per", 1), ...) {
+                                     per = getOption("voipred.per", 1),
+                                     comparator = NULL, shares = NULL, ...) {
   per <- check_per(per)
+  if (is.null(x$subgroups) && (!missing(comparator) || !is.null(shares)))
+    stop("`comparator` and `shares` are for subgroups: compute the result with ",
+         "nb_val(subgroup = ).", call. = FALSE)
   if (!is.null(x$interval)) interval_warning()
   e <- x$estimates
+  cols <- nb_cols
   if (!is.null(x$subgroups)) {
     # the whole sample ("All") and each subgroup (its own complete result, with
     # its delta NB and, with `interval`, its credible intervals)
@@ -227,8 +277,31 @@ as.data.frame.voipred_nb <- function(x, row.names = NULL, optional = FALSE,
     }))
     e$subgroup <- factor(e$subgroup, levels = c("All", levels(sg$group)))
     rownames(e) <- NULL
+    # the difference against the comparator of the subgroup analysis (the same
+    # strategy in every subgroup), as in summary(): diff_NB, with the
+    # comparator at each threshold; "All" is the population difference
+    chk <- subgroup_check(x, comparator = comparator, shares = shares)
+    t <- chk$table
+    z <- nb_thresholds(x)
+    e$comparator <- chk$comparator_at[match(e$threshold, z)]
+    e$diff_NB <- NA_real_
+    if (!is.null(x$interval)) e$diff_NB_lower <- e$diff_NB_upper <- NA_real_
+    e <- e[, c(setdiff(names(e), c("diff_NB_upper", "diff_NB_lower")),
+               intersect(c("diff_NB_lower", "diff_NB_upper"), names(e)))]
+    for (m in unique(t$model)) for (g in levels(e$subgroup)) {
+      i <- which(e$model == m & e$subgroup == g)
+      tm <- t[t$model == m, ]
+      j <- match(e$threshold[i], tm$threshold)
+      k <- paste0("diff_NB_", if (g == "All") "population" else g)
+      e$diff_NB[i] <- tm[[k]][j]
+      if (!is.null(tm[[paste0(k, "_lower")]])) {
+        e$diff_NB_lower[i] <- tm[[paste0(k, "_lower")]][j]
+        e$diff_NB_upper[i] <- tm[[paste0(k, "_upper")]][j]
+      }
+    }
+    cols <- c(cols, "diff_NB", "diff_NB_lower", "diff_NB_upper")
   }
-  add_per_cols(e, nb_cols, per)
+  add_per_cols(e, cols, per)
 }
 
 # ---- value of information ----------------------------------------------------

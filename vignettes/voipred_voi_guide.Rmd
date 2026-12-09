@@ -751,7 +751,8 @@ plot(res_bin, colors = c(Nope = "red"))       # colours named by label
 The models in this guide were given to one call of `nb_val()`. Results
 computed separately, for example by different people or at different times,
 can be given to the VoI functions together, as long as they come from the
-same data, outcome, thresholds and prior (and horizon and censoring):
+same data (the same patients in the same order; voipred.dev stops with an
+error otherwise), outcome, thresholds and prior (and horizon and censoring):
 `evpi(res_a, res_b)` (with its P(useful) and P(best)) and
 `evsi(res_a, res_b, future_n = ...)`. They are combined (as by `c()`), and the
 results are the same as with one call:

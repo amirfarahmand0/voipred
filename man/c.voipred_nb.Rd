@@ -22,6 +22,17 @@ labelled with it (results with one model only). \code{plot()} and the
 value-of-information functions combine the results given to them in the
 same way.
 }
+\details{
+The results must come from the same patients in the same order (the same
+\code{data}, row by row): the value-of-information functions and the credible
+intervals draw the models jointly, patient by patient, so rows in a
+different order would pair the predictions of one patient with the outcome
+of another. voipred checks this (the outcome and every column of \code{data},
+see \code{fingerprint} in \code{\link[=nb_val]{nb_val()}}) and stops with an error naming what
+differs, e.g. "different patients or their order (rows of \code{data})". To
+compare models on data that were sorted or filtered differently, compute
+them on one data set, in one call or in the same row order.
+}
 \examples{
 df_val_binary <- gusto[5001:5500, ]
 fit1 <- glm(day30 ~ age + Killip + sysbp + pulse, family = binomial,

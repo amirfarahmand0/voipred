@@ -19,7 +19,13 @@ ci_case <- function(interval = 0.95, n_sim = 400, prior = nb_improper()) {
 test_that("binary: the quantiles of the posterior draws (the draws of evpi())", {
   cs <- ci_case()
   res <- cs$res
-  expect_equal(res$interval, list(level = 0.95, n_sim = 400, draws = "posterior"))
+  expect_equal(res$interval[c("level", "n_sim", "draws")],
+               list(level = 0.95, n_sim = 400, draws = "posterior"))
+  # the intervals of the differences between strategies (same draws)
+  expect_named(res$interval$diff, c("threshold", "model", "comparator", "lower", "upper"))
+  expect_setequal(unique(paste(res$interval$diff$model, res$interval$diff$comparator)),
+                  c("Full Treat All", "Age Treat All", "Full Age", "Age Full"))
+  expect_true(all(res$interval$diff$lower <= res$interval$diff$upper))
   expect_named(res$estimates, c("threshold", "model", "NB_model", "NB_model_lower",
                                 "NB_model_upper", "NB_all", "NB_all_lower", "NB_all_upper",
                                 "NB_none", "delta_NB", "delta_NB_lower", "delta_NB_upper",

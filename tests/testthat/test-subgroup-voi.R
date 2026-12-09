@@ -13,29 +13,171 @@ sg_case <- function() {
   list(v = v, z = z, res = res)
 }
 
-test_that("the default comparator: the best default strategy at most thresholds", {
+test_that("the default comparator: the best default strategy at each threshold", {
   cs <- sg_case()
-  a <- cs$res$estimates$NB_all
-  n_all <- sum(a > 0)
-  n_none <- sum(a < 0)
-  expected <- if (n_all > n_none) "Treat All" else "Treat None"
+  a <- voipred.dev:::nb_all(cs$res)
   chk <- voipred.dev:::subgroup_check(cs$res)
-  expect_equal(chk$comparator, expected)
-  expect_match(chk$why, paste0("treat all at ", n_all, ", treat none at ", n_none))
+  expect_equal(chk$comparator, "best default")
+  expect_equal(chk$comparator_at, ifelse(a > 0, "Treat All", "Treat None"))
+  expect_true(all(c("Treat All", "Treat None") %in% chk$comparator_at))
   # the same as giving it explicitly
   t0 <- summary(cs$res)$subgroups$table
-  t1 <- summary(cs$res, comparator = expected)$subgroups$table
-  expect_equal(t0, t1)
+  expect_equal(t0, summary(cs$res, comparator = "best default")$subgroups$table)
+  # against treat all where it is the best default, against treat none elsewhere
+  ta <- summary(cs$res, comparator = "Treat All")$subgroups$table
+  tn <- summary(cs$res, comparator = "Treat None")$subgroups$table
+  expect_equal(t0[["diff_NB_under 65"]],
+               ifelse(a > 0, ta[["diff_NB_under 65"]], tn[["diff_NB_under 65"]]))
+  # summary() says which default is used where
   expect_match(paste(summary(cs$res)$subgroups$lines, collapse = " "),
-               paste0("against ", expected, ", the default strategy that is best"))
-  # a tie (one threshold each): treat none
-  r2 <- nb_val(cs$v, "p", "day30", thresholds = c(0.03, 0.2), label = "Full",
+               "against the best default strategy of the whole sample at each threshold \\(treat all at 0\\.01-.*, treat none at .*-0\\.30\\)")
+  # it does not depend on the other thresholds of the result
+  r2 <- nb_val(cs$v, "p", "day30", thresholds = c(0.03, 0.2, 0.25, 0.3), label = "Full",
                subgroup = "age_group")
-  expect_equal(r2$estimates$NB_all > 0, c(TRUE, FALSE))
-  expect_equal(voipred.dev:::subgroup_check(r2)$comparator, "Treat None")
-  expect_match(voipred.dev:::subgroup_check(r2)$why, "treat none on a tie")
+  t2 <- summary(r2)$subgroups$table
+  same <- function(t, z) t[abs(t$threshold - z) < 1e-9, ]
+  expect_equal(same(t2, 0.03), same(t0, 0.03), ignore_attr = TRUE)
+  expect_equal(same(t2, 0.2), same(t0, 0.2), ignore_attr = TRUE)
   # the subgroup plot is labelled with the comparator used
-  expect_match(plot(r2, type = "subgroups")$labels$y, "^Difference in NB against Treat None")
+  expect_match(plot(r2, type = "subgroups")$labels$y,
+               "^Difference in NB against the best default strategy")
+  expect_match(plot(r2, type = "subgroups", comparator = "Treat None")$labels$y,
+               "^Difference in NB against Treat None")
+  # the region plot names the default used at its threshold
+  expect_match(plot(r2, type = "region", threshold = 0.03)$labels$title,
+               "against Treat All \\(the best default strategy at this threshold\\)")
+  expect_match(plot(r2, type = "region", threshold = 0.2)$labels$title,
+               "against Treat None \\(the best default strategy at this threshold\\)")
+})
+
+test_that("a default comparator that is dominated at some thresholds no longer hides conflicts", {
+  # with one fixed comparator, treat none over a grid where treat all is the
+  # best default at the low thresholds, every subgroup difference is positive
+  # there; against the best default the signs can differ
+  cs <- sg_case()
+  tb <- summary(cs$res)$subgroups$table
+  tn <- summary(cs$res, comparator = "Treat None")$subgroups$table
+  a <- voipred.dev:::nb_all(cs$res)
+  low <- a > 0
+  expect_true(all(tn$signs[low] == "same"))
+  d1 <- tb[["diff_NB_under 65"]]
+  d2 <- tb[["diff_NB_65 and over"]]
+  expect_equal(tb$signs, ifelse((d1 > 1e-12 & d2 < -1e-12) | (d1 < -1e-12 & d2 > 1e-12),
+                                "opposite", "same"))
+})
+
+test_that("as.data.frame() has the same subgroup differences (diff_NB) as summary()", {
+  cs <- sg_case()
+  for (comp in list(NULL, "Treat All", "Treat None", "best default")) {
+    t <- summary(cs$res, comparator = comp)$subgroups$table
+    d <- as.data.frame(cs$res, comparator = comp)
+    expect_true(all(c("comparator", "diff_NB") %in% names(d)))
+    expect_equal(d$diff_NB[d$subgroup == "under 65"], t[["diff_NB_under 65"]])
+    expect_equal(d$diff_NB[d$subgroup == "65 and over"], t[["diff_NB_65 and over"]])
+    expect_equal(d$diff_NB[d$subgroup == "All"], t$diff_NB_population)
+    expect_equal(d$comparator[d$subgroup == "All"],
+                 voipred.dev:::subgroup_check(cs$res, comparator = comp)$comparator_at)
+  }
+  # delta_NB stays the difference against each group's own best default
+  d <- as.data.frame(cs$res)
+  expect_equal(d$delta_NB, d$NB_model - pmax(d$NB_all, 0))
+  # the comparator at each threshold, by name
+  expect_setequal(unique(d$comparator), c("Treat All", "Treat None"))
+  expect_equal(unique(as.data.frame(cs$res, comparator = "Treat All")$comparator), "Treat All")
+  # with shares, "All" is the population difference for those shares
+  sh <- c("under 65" = 0.3, "65 and over" = 0.7)
+  expect_equal(as.data.frame(cs$res, shares = sh)$diff_NB[d$subgroup == "All"],
+               summary(cs$res, shares = sh)$subgroups$table$diff_NB_population)
+  # per: the scaled column
+  dp <- as.data.frame(cs$res, per = 1000)
+  expect_equal(dp$diff_NB_per_1000, 1000 * dp$diff_NB)
+  # another model as the comparator: its own rows have no difference
+  v <- cs$v
+  v$p2 <- pmin(0.99, v$p * 1.5)
+  r2 <- nb_val(v, list(A = "p", B = "p2"), "day30", thresholds = c(0.05, 0.1),
+               subgroup = "age_group")
+  d2 <- as.data.frame(r2, comparator = "B")
+  expect_true(all(is.na(d2$diff_NB[d2$model == "B"])))
+  expect_equal(d2$diff_NB[d2$model == "A" & d2$subgroup == "under 65"],
+               summary(r2, comparator = "B")$subgroups$table[["diff_NB_under 65"]])
+  expect_equal(unique(d2$comparator), "B")
+  # without subgroups there is no comparator
+  expect_error(as.data.frame(nb_val(v, "p", "day30", thresholds = 0.1), comparator = "Treat All"),
+               "are for subgroups")
+})
+
+test_that("subgroup credible intervals: summary(), as.data.frame() and the subgroup plot", {
+  cs <- sg_case()
+  v <- cs$v
+  v$p2 <- pmin(0.99, v$p * 1.5)
+  set.seed(4)
+  r <- suppressWarnings(nb_val(v, list(A = "p", B = "p2"), "day30",
+                               thresholds = c(0.02, 0.05, 0.1, 0.2), subgroup = "age_group",
+                               interval = 0.9, n_sim = 300))
+  for (comp in list(NULL, "Treat All", "Treat None", "B")) {
+    s <- suppressWarnings(summary(r, comparator = comp))
+    t <- s$subgroups$table
+    for (g in c("under 65", "65 and over", "population")) {
+      k <- paste0("diff_NB_", g)
+      expect_true(all(paste0(k, c("_lower", "_upper")) %in% names(t)))
+      expect_false(anyNA(t[[paste0(k, "_lower")]]))
+      expect_true(all(t[[paste0(k, "_lower")]] <= t[[paste0(k, "_upper")]]))
+      # the estimate is close to its interval (the draws are of the posterior)
+      width <- t[[paste0(k, "_upper")]] - t[[paste0(k, "_lower")]]
+      expect_true(all(t[[k]] >= t[[paste0(k, "_lower")]] - width - 1e-8 &
+                        t[[k]] <= t[[paste0(k, "_upper")]] + width + 1e-8))
+    }
+    # the same bounds in as.data.frame()
+    d <- suppressWarnings(as.data.frame(r, comparator = comp))
+    ta <- t[t$model == "A", ]
+    da <- d[d$model == "A", ]
+    expect_equal(da$diff_NB_lower[da$subgroup == "under 65"], ta[["diff_NB_under 65_lower"]])
+    expect_equal(da$diff_NB_upper[da$subgroup == "65 and over"], ta[["diff_NB_65 and over_upper"]])
+    expect_equal(da$diff_NB_lower[da$subgroup == "All"], ta$diff_NB_population_lower)
+  }
+  # against treat none the interval is that of NB_model; against treat all,
+  # that of net_FP_avoided times the odds
+  d <- suppressWarnings(as.data.frame(r, comparator = "Treat None"))
+  expect_equal(d$diff_NB_lower, d$NB_model_lower)
+  expect_equal(d$diff_NB_upper, d$NB_model_upper)
+  d <- suppressWarnings(as.data.frame(r, comparator = "Treat All"))
+  odds <- d$threshold / (1 - d$threshold)
+  expect_equal(d$diff_NB_lower, d$net_FP_avoided_lower * odds)
+  # the population interval comes from the draws of the whole sample, so it is
+  # given only for the sample's shares
+  sh <- c("under 65" = 0.3, "65 and over" = 0.7)
+  ts <- suppressWarnings(summary(r, shares = sh))$subgroups$table
+  expect_false("diff_NB_population_lower" %in% names(ts))
+  expect_true("diff_NB_under 65_lower" %in% names(ts))
+  # printed as one column after each difference; the object keeps the numbers
+  out <- paste(capture.output(suppressWarnings(print(summary(r)))), collapse = "\n")
+  expect_match(out, "90% CrI \\(under 65\\)")
+  expect_match(out, "90% CrI \\(65 and over\\)")
+  expect_match(out, "90% CrI \\(population\\)")
+  expect_type(suppressWarnings(summary(r))$subgroups$table[["diff_NB_under 65_lower"]], "double")
+  # per scales the bounds too
+  t1 <- suppressWarnings(summary(r))$subgroups$table
+  t1000 <- suppressWarnings(summary(r, per = 1000))$subgroups$table
+  expect_equal(t1000[["diff_NB_under 65_lower"]], 1000 * t1[["diff_NB_under 65_lower"]])
+  # the subgroup plot: a band around each curve, with the warning
+  expect_warning(p <- plot(r, type = "subgroups", bands = TRUE),
+                 "not appropriate criteria for rejecting a model")
+  geoms <- vapply(p$layers, function(l) class(l$geom)[1], "")
+  expect_true("GeomRibbon" %in% geoms)
+  band <- p$layers[[which(geoms == "GeomRibbon")]]$data
+  expect_setequal(as.character(unique(band$label)), levels(p$data$label))
+  t <- t1[t1$model == "A", ]
+  expect_equal(band$lower[band$label == "A: under 65"], t[["diff_NB_under 65_lower"]])
+  # without bands, or without intervals: no band, and a clear error
+  expect_false("GeomRibbon" %in% vapply(plot(r, type = "subgroups")$layers,
+                                        function(l) class(l$geom)[1], ""))
+  expect_error(plot(cs$res, type = "subgroups", bands = TRUE), "needs credible intervals")
+  expect_error(suppressWarnings(plot(r, type = "region", threshold = 0.1, bands = TRUE)),
+               "has no bands")
+  # without intervals the table is as before
+  expect_equal(names(summary(cs$res)$subgroups$table),
+               c("threshold", "model", "diff_NB_under 65", "diff_NB_65 and over",
+                 "diff_NB_population", "signs", "K"))
 })
 
 test_that("each subgroup has a complete result, equal to nb_val() on its patients", {

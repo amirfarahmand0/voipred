@@ -23,6 +23,8 @@
   row.names = NULL,
   optional = FALSE,
   per = getOption("voipred.per", 1),
+  comparator = NULL,
+  shares = NULL,
   ...
 )
 }
@@ -47,12 +49,14 @@ default can be set once with \code{options(voipred.per = 100000)}.}
 the result); default: all, of which the first 10 are printed.}
 
 \item{comparator, k, shares}{For a result with subgroups (\code{nb_val(subgroup = )}, see "Subgroups" in \code{\link[=nb_val]{nb_val()}}): the comparator of the subgroup
-differences in net benefit, the same strategy in every subgroup. Default
-(\code{NULL}): the default strategy (treat all or treat none) that is best in the
-whole sample at most of the thresholds, treat none on a tie, the same at
-every threshold (\code{summary()} says which); or \code{"Treat All"}, \code{"Treat None"},
-\code{"best default"} (treat all or treat none, whichever is better in the whole
-sample at each threshold) or another model; \code{k}, the incremental utility of a
+differences in net benefit, the same strategy in every subgroup at a
+threshold. Default (\code{NULL}): \code{"best default"}, treat all or treat none,
+whichever has the larger net benefit in the whole sample at each threshold
+(treat none on a tie), so the comparator can change from one threshold to
+the next; \code{summary()} says at which thresholds it is treat all and at which
+treat none, and \code{as.data.frame()} names it in the column \code{comparator}. Or
+\code{"Treat All"}, \code{"Treat None"} (the same at every threshold) or another
+model of the result. \code{k}, the incremental utility of a
 true positive relative to a false negative (\eqn{a - c}) in each subgroup,
 e.g. the relative risk reduction of the treatment: values named by
 subgroup, e.g. \code{c(male = 0.28, female = 0.15)}, or (any number of
@@ -64,7 +68,10 @@ distinct from \code{delta_NB}, which is against the best default strategy of
 each group), their share-weighted sum (\code{diff_NB_population}), whether
 they have the same sign, the K-value (two subgroups) and, with \code{k}, the
 utility-weighted difference (\code{diff_utility}) and whether population net benefit
-and population utility favour the same strategy (\code{consistent}).}
+and population utility favour the same strategy (\code{consistent}).
+\code{as.data.frame()} uses \code{comparator} and \code{shares} in the same way for its
+columns \code{comparator} and \code{diff_NB} (see Value); they are an error for a
+result without subgroups.}
 
 \item{row.names, optional}{Not used (as in \code{\link[=as.data.frame]{as.data.frame()}}).}
 }
@@ -72,9 +79,25 @@ and population utility favour the same strategy (\code{consistent}).}
 \code{summary()}: an object of class \code{summary.voipred_nb}, printed as
 shown: the best strategy at each threshold, the largest \code{delta_NB} of
 each model, and the table (columns \code{threshold}, \code{model}, \code{Se}, \code{Sp},
-\code{NB_model}, \code{NB_all}, \code{NB_none}, \code{delta_NB}). \code{as.data.frame()}: the
+\code{NB_model}, \code{NB_all}, \code{NB_none}, \code{delta_NB}, \code{net_FP_avoided}); with
+subgroups, its \code{subgroups} element has the lines of the report, the table
+of the checks (\code{table}: \verb{diff_NB_<subgroup>}, \code{diff_NB_population},
+\code{same_sign}, \code{K}, with \code{k} also \code{diff_utility} and \code{consistent}, and with
+credible intervals \verb{diff_NB_<subgroup>_lower} and \verb{_upper};
+\code{diff_NB_population_lower} and \verb{_upper} are from the draws of the whole
+sample, so they are given only when \code{shares} is not set) and the
+comparator used. \code{as.data.frame()}: the
 \code{estimates} data frame (columns \code{threshold}, \code{model}, \code{NB_model},
-\code{NB_all}, \code{NB_none}, \code{delta_NB}).
+\code{NB_all}, \code{NB_none}, \code{delta_NB}, \code{net_FP_avoided}, with credible intervals
+also the bounds). With subgroups, one row per threshold, model and
+subgroup, with the columns \code{subgroup} (\code{"All"} for the whole sample), \code{n},
+and the same differences as \code{summary()}: \code{comparator} (the comparator's
+name at that threshold) and \code{diff_NB}, the difference in net benefit
+against it in that subgroup (in the rows of \code{"All"}, the share-weighted
+population difference; \code{NA} in the rows of a model that is itself the
+comparator), with credible intervals also \code{diff_NB_lower} and
+\code{diff_NB_upper}. \code{delta_NB} remains the difference against each group's
+own best default strategy, so it can differ from \code{diff_NB}.
 }
 \description{
 \code{print()} shows the net benefit at the first thresholds; \code{summary()} adds
@@ -95,7 +118,11 @@ With credible intervals (\code{nb_val(interval = )}), \code{print()} and \code{s
 show the interval of \code{NB_model} and of \code{delta_NB} after each of them, e.g.
 \verb{95\% CrI (0.0208, 0.0596)}, the header says how they were computed, and
 \code{as.data.frame()} has the bounds (\code{NB_model_lower}, \code{NB_model_upper}, ...);
-\code{plot(bands = TRUE)} draws them as bands.
+\code{plot(bands = TRUE)} draws them as bands. With subgroups, the subgroup
+differences in net benefit get their intervals too: \code{summary()} shows them
+after each difference, e.g. \verb{95\% CrI (male)}, \code{as.data.frame()} has
+\code{diff_NB_lower} and \code{diff_NB_upper}, and
+\code{plot(type = "subgroups", bands = TRUE)} draws them.
 
 The best strategy at a threshold is the model with the largest
 \code{delta_NB} if it is positive, otherwise treat all if its net benefit is

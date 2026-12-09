@@ -148,8 +148,13 @@
 #' `$subgroups$results` a complete result for each subgroup, on which every
 #' method works (e.g. `summary(res$subgroups$results[["male"]])`).
 #' `as.data.frame()` has a `subgroup` column (`"All"` for the whole sample).
+#' The comparator is by default the best default strategy of the whole sample
+#' at each threshold (treat all or treat none; see `comparator` in
+#' [summary()][summary.voipred_nb]).
 #' With `interval`, each subgroup also gets its credible intervals (in
-#' `as.data.frame()`). [evpi()] and [evsi()] of a result with subgroups also give
+#' `as.data.frame()`), and so do the subgroup differences against the
+#' comparator (in `summary()`, `as.data.frame()` and
+#' `plot(type = "subgroups", bands = TRUE)`). [evpi()] and [evsi()] of a result with subgroups also give
 #' EVPI and EVSI within each subgroup, to inform further validation in specific
 #' subgroups (e.g. whether a model's benefit is as certain in a minority group as
 #' in the majority); within-subgroup EVPI and EVSI remain valid when population
@@ -349,8 +354,16 @@
 #'     `interval`, also the bounds `NB_model_lower`,
 #'     `NB_model_upper`, `NB_all_lower`, `NB_all_upper`, `delta_NB_lower` and
 #'     `delta_NB_upper`, `net_FP_avoided_lower`, `net_FP_avoided_upper`;
-#'   * `interval` (with `interval`): the level, `n_sim` and the kind of draws
-#'     (`"posterior"` or `"Bayesian bootstrap"`);
+#'   * `interval` (with `interval`): the level, `n_sim`, the kind of draws
+#'     (`"posterior"` or `"Bayesian bootstrap"`), and `diff`, the bounds of the
+#'     difference in net benefit between each model and treat all, and between
+#'     each pair of models, computed within each draw (columns `threshold`,
+#'     `model`, `comparator`, `lower`, `upper`); the subgroup checks use them;
+#'   * `fingerprint`: one number per column of `data` that changes when the
+#'     rows or their order change. Results are combined (in `c()`, [evpi()],
+#'     [evsi()] and `plot()`) only when they come from the same patients in
+#'     the same order: otherwise the paired draws would be wrong, so the
+#'     combination stops with an error;
 #'   * `models` (the labels of the models), `call` and `prior`;
 #'   * `prior_shapes` (binary outcome): the shapes \eqn{(a, b)} of the Beta
 #'     priors used at each threshold, for the sensitivity and specificity
@@ -599,7 +612,8 @@ nb_val <- function(data, predicted_risk = NULL, outcome,
   out <- structure(list(call = call, models = labels, estimates = est, prior = prior,
                         prior_shapes = if (info$type == "binary") prior_shapes(prior, thresholds),
                         outcome = outcome_info, risk = P, observed = observed, weights = w,
-                        counts = counts, cipcw = cw),
+                        counts = counts, cipcw = cw,
+                        fingerprint = data_fingerprint(data)),
                    class = "voipred_nb")
   if (!is.null(sgp)) {
     # a complete result for each subgroup (all methods, credible intervals and
@@ -663,6 +677,10 @@ add_intervals <- function(x, level, n_sim) {
   nb_all <- draws_of(M + 1)
   qa <- q(nb_all)
   e <- x$estimates
+  # intervals of the differences against treat all and against each other
+  # model, within each draw (for the subgroup differences, diff_NB)
+  z <- nb_thresholds(x)
+  diffs <- list()
   for (m in seq_len(M)) {
     rows <- e$model == x$models[m]        # in the order of the thresholds of the draws
     nb_m <- draws_of(m)
@@ -678,7 +696,18 @@ add_intervals <- function(x, level, n_sim) {
     e$delta_NB_upper[rows] <- qd$hi
     e$net_FP_avoided_lower[rows] <- ifelse(odds > 0, qf$lo / odds, NA_real_)
     e$net_FP_avoided_upper[rows] <- ifelse(odds > 0, qf$hi / odds, NA_real_)
+    diffs[[length(diffs) + 1]] <- data.frame(threshold = z, model = x$models[m],
+                                             comparator = "Treat All", lower = qf$lo,
+                                             upper = qf$hi)
+    for (m2 in setdiff(seq_len(M), m)) {
+      q2 <- q(nb_m - draws_of(m2))
+      diffs[[length(diffs) + 1]] <- data.frame(threshold = z, model = x$models[m],
+                                               comparator = x$models[m2], lower = q2$lo,
+                                               upper = q2$hi)
+    }
   }
+  diffs <- do.call(rbind, diffs)
+  rownames(diffs) <- NULL
   bad <- is.na(e$NB_model_lower) & !is.na(e$NB_model)
   if (any(bad))
     warning("The credible interval could not be computed at ",
@@ -686,7 +715,7 @@ add_intervals <- function(x, level, n_sim) {
             format_thresholds(unique(e$threshold[bad])), " (in some draws no treated ",
             "patient was followed up to the horizon); it is NA there.", call. = FALSE)
   x$estimates <- e[, interval_cols]
-  x$interval <- list(level = level, n_sim = n_sim, draws = d$draws)
+  x$interval <- list(level = level, n_sim = n_sim, draws = d$draws, diff = diffs)
   x
 }
 
@@ -1249,4 +1278,21 @@ check_prior <- function(prior, info, weights) {
     stop("Case weights can only be used with the improper prior, nb_improper().",
          call. = FALSE)
   invisible()
+}
+
+
+# An order-sensitive checksum of each column of `data`: results combined with
+# c(), evpi(r1, r2), evsi(r1, r2) or plot(r1, r2) must agree on every column
+# they share, so that the same patients are in the same rows (the outcome alone
+# cannot tell: e.g. a binary outcome sorted by its value is the same vector for
+# any order of the patients within each value). NA for a column that cannot be
+# summarised (not compared).
+data_fingerprint <- function(data) {
+  w <- sin(seq_len(nrow(data)))      # position weights: a reordering changes the sum
+  vapply(data, function(x) tryCatch({
+    v <- if (is.numeric(x) || is.logical(x)) as.numeric(x)
+         else as.numeric(factor(as.character(x)))
+    v[is.na(v)] <- -999
+    sum(w * v)                         # a matrix column (e.g. Surv) recycles w
+  }, warning = function(e) NA_real_, error = function(e) NA_real_), numeric(1))
 }

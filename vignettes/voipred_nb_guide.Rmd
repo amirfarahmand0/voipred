@@ -1281,6 +1281,20 @@ res_other <- nb_val(data = df_val_binary, predicted_risk = "p_rf",
 c(res_logistic, res_other)
 ```
 
+"The same data" means the same patients in the same order. The
+value-of-information functions and the credible intervals draw the models
+jointly, patient by patient, so a result computed on the same patients sorted
+differently would pair the predictions of one patient with the outcome of
+another. voipred.dev stops in that case too:
+
+```{r separate-order, error = TRUE}
+df_sorted <- df_val_binary[order(df_val_binary$age), ]
+res_sorted <- nb_val(data = df_sorted, predicted_risk = "p_rf",
+                     outcome = "day30", thresholds = seq(0, 0.30, by = 0.01),
+                     label = "Forest (sorted data)")
+c(res_logistic, res_sorted)
+```
+
 # References
 
 - Cruz GNF, Korthauer K. Bayesian decision curve analysis with bayesDCA.

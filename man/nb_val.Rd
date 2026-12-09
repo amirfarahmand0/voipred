@@ -182,8 +182,16 @@ without missing more events (not defined at \eqn{t = 0}); with
 \code{interval}, also the bounds \code{NB_model_lower},
 \code{NB_model_upper}, \code{NB_all_lower}, \code{NB_all_upper}, \code{delta_NB_lower} and
 \code{delta_NB_upper}, \code{net_FP_avoided_lower}, \code{net_FP_avoided_upper};
-\item \code{interval} (with \code{interval}): the level, \code{n_sim} and the kind of draws
-(\code{"posterior"} or \code{"Bayesian bootstrap"});
+\item \code{interval} (with \code{interval}): the level, \code{n_sim}, the kind of draws
+(\code{"posterior"} or \code{"Bayesian bootstrap"}), and \code{diff}, the bounds of the
+difference in net benefit between each model and treat all, and between
+each pair of models, computed within each draw (columns \code{threshold},
+\code{model}, \code{comparator}, \code{lower}, \code{upper}); the subgroup checks use them;
+\item \code{fingerprint}: one number per column of \code{data} that changes when the
+rows or their order change. Results are combined (in \code{c()}, \code{\link[=evpi]{evpi()}},
+\code{\link[=evsi]{evsi()}} and \code{plot()}) only when they come from the same patients in
+the same order: otherwise the paired draws would be wrong, so the
+combination stops with an error;
 \item \code{models} (the labels of the models), \code{call} and \code{prior};
 \item \code{prior_shapes} (binary outcome): the shapes \eqn{(a, b)} of the Beta
 priors used at each threshold, for the sensitivity and specificity
@@ -366,8 +374,13 @@ result then has \code{subgroups}: the subgroups, their net benefit, and in
 \verb{$subgroups$results} a complete result for each subgroup, on which every
 method works (e.g. \code{summary(res$subgroups$results[["male"]])}).
 \code{as.data.frame()} has a \code{subgroup} column (\code{"All"} for the whole sample).
+The comparator is by default the best default strategy of the whole sample
+at each threshold (treat all or treat none; see \code{comparator} in
+\link[=summary.voipred_nb]{summary()}).
 With \code{interval}, each subgroup also gets its credible intervals (in
-\code{as.data.frame()}). \code{\link[=evpi]{evpi()}} and \code{\link[=evsi]{evsi()}} of a result with subgroups also give
+\code{as.data.frame()}), and so do the subgroup differences against the
+comparator (in \code{summary()}, \code{as.data.frame()} and
+\code{plot(type = "subgroups", bands = TRUE)}). \code{\link[=evpi]{evpi()}} and \code{\link[=evsi]{evsi()}} of a result with subgroups also give
 EVPI and EVSI within each subgroup, to inform further validation in specific
 subgroups (e.g. whether a model's benefit is as certain in a minority group as
 in the majority); within-subgroup EVPI and EVSI remain valid when population

@@ -19,8 +19,10 @@
 #'   dashed line at 0. Above 0 the model is better than both default
 #'   strategies.
 #'
-#' Results drawn together must come from the same data, outcome, horizon,
-#' cause, censoring method, prior and thresholds (voipred checks this).
+#' Results drawn together must come from the same data (the same patients in
+#' the same order), outcome, horizon, cause, censoring method, prior and
+#' thresholds (voipred checks this and stops otherwise; see
+#' [c()][c.voipred_nb]).
 #' Thresholds where the net benefit is `NA` are left out. Each curve is named
 #' by its `label` (see [nb_val()]), unless `labels` is given; a model has the same
 #' colour in both types of plot.
@@ -54,7 +56,9 @@
 #' @param threshold,model For `type = "region"`: the threshold (one of the
 #'   result's), and the model (default: the first).
 #' @param comparator,k,shares For `type = "subgroups"` and `"region"`: as in
-#'   [summary.voipred_nb()].
+#'   [summary.voipred_nb()]. The default comparator is `"best default"` (treat
+#'   all or treat none, whichever is better in the whole sample at each
+#'   threshold); the axis title and the title of the region plot name it.
 #' @param labels Optional names of the curves, one per model, in order;
 #'   default: the models' labels.
 #' @param evpi,evsi Optional results of [evpi()] and [evsi()], drawn in a panel
@@ -64,8 +68,13 @@
 #'   intervals of the results (computed with `nb_val(interval = )`), as shaded
 #'   bands around each model's curve (and Treat All in the decision curve), in
 #'   the curves' colours; interactive plots then show the interval when
-#'   hovering. Like every use of credible intervals, `bands = TRUE` warns and
-#'   recommends value-of-information analysis.
+#'   hovering. With `type = "subgroups"`, the bands are the intervals of the
+#'   subgroup differences against the comparator (and of the population
+#'   difference when `shares` is not set). The result must have intervals:
+#'   otherwise `bands = TRUE` stops and says how to compute them.
+#'   `type = "region"` shows one point at one threshold and has no bands
+#'   (`bands = TRUE` is an error there). Like every use of credible intervals,
+#'   `bands = TRUE` warns and recommends value-of-information analysis.
 #' @param colors Optional colours of the curves, instead of the defaults:
 #'   named by label, e.g. `c(Full = "darkred", "Treat All" = "grey50")` (any
 #'   curve, including Treat All, Treat None and, with `evpi`/`evsi`, the EVPI
@@ -142,19 +151,18 @@ plot.voipred_nb <- function(x, ..., type = c("nb", "delta", "fp_avoided", "subgr
     if (type == "region") {
       if (interactive)
         stop("The region plot is not available as an interactive plot.", call. = FALSE)
+      if (bands)
+        stop("The region plot shows one point at one threshold: it has no bands ",
+             "(`bands = TRUE` is for the other types).", call. = FALSE)
       return(subgroup_region_plot(res, threshold, model, comparator, k, shares))
     }
-    sp <- smooth_spec(subgroup_curve_spec(res, comparator, shares), span)
-    sp <- scale_spec(sp, per, paste0("Difference in NB against ", sp$comparator))
+    if (bands) check_bands(res)
+    sp <- smooth_spec(subgroup_curve_spec(res, comparator, shares, bands), span)
+    sp <- scale_spec(sp, per, paste0("Difference in NB against ", sp$comparator_text))
     sp <- recolor(list(sp), colors, levels(sp$data$label), "curve")
     return(render_plot(sp, interactive))
   }
-  if (bands) {
-    if (is.null(res$interval))
-      stop("`bands = TRUE` needs credible intervals: compute them with ",
-           "nb_val(interval = 0.95).", call. = FALSE)
-    interval_warning()
-  }
+  if (bands) check_bands(res)
   specs <- list(scale_spec(smooth_spec(dca_spec(res, type, bands), span), per,
                            switch(type, nb = "Net Benefit", delta = "\u0394NB",
                                   fp_avoided = "Net false positives avoided vs treat all"),
@@ -165,6 +173,15 @@ plot.voipred_nb <- function(x, ..., type = c("nb", "delta", "fp_avoided", "subgr
   }
   specs <- recolor(specs, colors, res$models, "model")
   render_plot(specs, interactive, heights = if (length(specs) > 1) c(0.62, 0.38))
+}
+
+# `bands = TRUE` needs the credible intervals of nb_val(interval = ), and, like
+# every use of them, warns.
+check_bands <- function(res) {
+  if (is.null(res$interval))
+    stop("`bands = TRUE` needs credible intervals: compute them with ",
+         "nb_val(interval = 0.95).", call. = FALSE)
+  interval_warning()
 }
 
 # ---- plot specifications -----------------------------------------------------
@@ -602,6 +619,16 @@ collect_nb <- function(object, more, labels, fun = "plot()",
 #' value-of-information functions combine the results given to them in the
 #' same way.
 #'
+#' The results must come from the same patients in the same order (the same
+#' `data`, row by row): the value-of-information functions and the credible
+#' intervals draw the models jointly, patient by patient, so rows in a
+#' different order would pair the predictions of one patient with the outcome
+#' of another. voipred checks this (the outcome and every column of `data`,
+#' see `fingerprint` in [nb_val()]) and stops with an error naming what
+#' differs, e.g. "different patients or their order (rows of `data`)". To
+#' compare models on data that were sorted or filtered differently, compute
+#' them on one data set, in one call or in the same row order.
+#'
 #' @param ... Results of [nb_val()].
 #' @return A result of [nb_val()] with the models of all the results, in
 #'   order.
@@ -652,7 +679,7 @@ merge_nb <- function(res, labels = NULL) {
     stop("Results with subgroups cannot be combined: give all the models to one call ",
          "of nb_val() with `subgroup`.", call. = FALSE)
   # credible intervals are kept only if every result has the same ones
-  ints <- lapply(res, function(r) r$interval)
+  ints <- lapply(res, function(r) r$interval[c("level", "n_sim", "draws")])
   if (!all(vapply(ints, identical, logical(1), ints[[1]]))) {
     warning("The results do not have the same credible intervals (`interval` and ",
             "`n_sim` of nb_val()), so the combined result has none.", call. = FALSE)
@@ -676,6 +703,19 @@ merge_nb <- function(res, labels = NULL) {
     out$counts <- do.call(rbind, Map(function(r, g) relabel(r$counts, r, g), res, groups))
     rownames(out$counts) <- NULL
   }
+  if (!is.null(out$interval)) {
+    # the intervals of the differences between models exist only for models
+    # of the same result (drawn jointly)
+    out$interval$diff <- do.call(rbind, Map(function(r, g) {
+      d <- r$interval$diff
+      if (is.null(d)) return(NULL)
+      d$model <- g[match(d$model, r$models)]
+      other <- d$comparator != "Treat All"
+      d$comparator[other] <- g[match(d$comparator[other], r$models)]
+      d
+    }, res, groups))
+    rownames(out$interval$diff) <- NULL
+  }
   out$risk <- do.call(cbind, lapply(res, function(r) r$risk))
   colnames(out$risk) <- lab
   out
@@ -695,6 +735,10 @@ check_comparable <- function(a, b, la, lb) {
   if (!any(what)) {
     what["data (net benefit of treating all)"] <-
       !isTRUE(all.equal(nb_all(a), nb_all(b), tolerance = 1e-10))
+    shared <- intersect(names(a$fingerprint), names(b$fingerprint))
+    what["patients or their order (rows of `data`)"] <-
+      !identical(a$observed, b$observed) ||
+      !isTRUE(all.equal(a$fingerprint[shared], b$fingerprint[shared], tolerance = 1e-10))
     if (identical(a$outcome$censoring, "cipcw"))
       what["censoring weights"] <-
         !isTRUE(all.equal(a$cipcw[c("weight_event", "weight_horizon")],

@@ -124,19 +124,63 @@ subgroup_results <- function(g, data, y, P, labels, thresholds, horizon, cause, 
 
 # ---- the checks of the framework (summary(), plot()) -------------------------
 
-# The comparator of the subgroup analysis. NULL (default): the default
-# strategy (treat all or treat none) that is best in the whole sample at most
-# of the thresholds, treat none on a tie, the same at every threshold and in
-# every subgroup. Otherwise "Treat All", "Treat None", "best default" (treat
-# all or treat none, whichever is better in the whole sample at each
-# threshold) or the label of another model.
+# The comparator of the subgroup analysis, the same strategy in every
+# subgroup at a threshold. NULL (default) is "best default": treat all or
+# treat none, whichever is better in the whole sample at each threshold, i.e.
+# what would be done without a model. Otherwise "Treat All", "Treat None",
+# "best default" or the label of another model.
 check_comparator <- function(comparator, models) {
-  if (is.null(comparator)) return(NULL)
+  if (is.null(comparator)) return("best default")
   ok <- c("Treat All", "Treat None", "best default", models)
   if (!is.character(comparator) || length(comparator) != 1 || !comparator %in% ok)
     stop("`comparator` must be one of ", paste0("\"", ok, "\"", collapse = ", "), ".",
          call. = FALSE)
   comparator
+}
+
+# The comparator at each threshold, by name: for "best default", "Treat All"
+# where treating all has a positive net benefit in the whole sample, "Treat
+# None" elsewhere.
+comparator_at <- function(x, comparator) {
+  a <- nb_all(x)
+  if (comparator == "best default") return(ifelse(!is.na(a) & a > 0, "Treat All", "Treat None"))
+  rep(comparator, length(a))
+}
+
+# The comparator in words, for axis labels and (long) the lines of summary().
+comparator_text <- function(x, comparator, long = FALSE) {
+  if (comparator != "best default") return(comparator)
+  if (!long) return("the best default strategy")
+  z <- nb_thresholds(x)
+  o <- order(z)
+  at <- comparator_at(x, comparator)[o]
+  parts <- c(if (any(at == "Treat All")) paste("treat all at", segments_of(z[o], at == "Treat All")),
+             if (any(at == "Treat None")) paste("treat none at", segments_of(z[o], at == "Treat None")))
+  paste0("the best default strategy of the whole sample at each threshold (",
+         paste(parts, collapse = ", "), ")")
+}
+
+# The credible interval of the difference in net benefit between model `m` and
+# the comparator `comp` (one name per threshold) in the result `r` (the whole
+# sample or a subgroup): list(lower, upper), NA where it is not available (no
+# intervals, or two models that were not drawn jointly).
+diff_interval <- function(r, m, comp) {
+  lo <- hi <- rep(NA_real_, length(comp))
+  if (is.null(r$interval)) return(list(lower = lo, upper = hi))
+  e <- r$estimates[r$estimates$model == m, ]
+  none <- comp == "Treat None"
+  lo[none] <- e$NB_model_lower[none]
+  hi[none] <- e$NB_model_upper[none]
+  d <- r$interval$diff
+  for (cc in setdiff(unique(comp), "Treat None")) {
+    i <- comp == cc
+    dd <- d[d$model == m & d$comparator == cc, , drop = FALSE]
+    if (nrow(dd) == length(comp)) {
+      lo[i] <- dd$lower[i]
+      hi[i] <- dd$upper[i]
+    }
+  }
+  list(lower = lo, upper = hi)
 }
 
 # The subgroup shares: from the sample (default), or given, named by subgroup.
@@ -180,16 +224,6 @@ check_k <- function(k, lev) {
 subgroup_check <- function(x, comparator = NULL, k = NULL, shares = NULL) {
   sg <- x$subgroups
   comparator <- check_comparator(comparator, x$models)
-  why <- NULL
-  if (is.null(comparator)) {
-    a <- nb_all(x)
-    n_all <- sum(a > 0, na.rm = TRUE)
-    n_none <- sum(a < 0, na.rm = TRUE)
-    comparator <- if (n_all > n_none) "Treat All" else "Treat None"
-    why <- paste0("the default strategy that is best in the whole sample at most ",
-                  "thresholds (treat all at ", n_all, ", treat none at ", n_none, " of ",
-                  length(a), if (n_all == n_none) "; treat none on a tie" , ")")
-  }
   lev <- levels(sg$estimates$subgroup)
   G <- length(lev)
   s <- subgroup_shares(sg, shares)
@@ -197,25 +231,42 @@ subgroup_check <- function(x, comparator = NULL, k = NULL, shares = NULL) {
   e <- sg$estimates
   z <- nb_thresholds(x)
   models <- setdiff(x$models, if (comparator %in% x$models) comparator)
-  pop_all <- nb_all(x)
+  comp_at <- comparator_at(x, comparator)       # the comparator at each threshold
+  has_ci <- !is.null(x$interval)
   rows <- list()
   for (m in models) {
-    d <- matrix(NA_real_, length(z), G, dimnames = list(NULL, lev))
+    d <- ci_lo <- ci_hi <- matrix(NA_real_, length(z), G, dimnames = list(NULL, lev))
     for (j in seq_len(G)) {
       ej <- e[e$model == m & e$subgroup == lev[j], ]
-      comp <- switch(comparator,
-                     "Treat All" = ej$NB_all,
-                     "Treat None" = rep(0, length(z)),
-                     "best default" = ifelse(pop_all > 0, ej$NB_all, 0),
-                     e$NB_model[e$model == comparator & e$subgroup == lev[j]])
+      comp <- if (comparator %in% x$models) e$NB_model[e$model == comparator & e$subgroup == lev[j]]
+              else ifelse(comp_at == "Treat All", ej$NB_all, 0)
       d[, j] <- ej$NB_model - comp
+      if (has_ci) {
+        ci <- diff_interval(sg$results[[lev[j]]], m, comp_at)
+        ci_lo[, j] <- ci$lower
+        ci_hi[, j] <- ci$upper
+      }
     }
     pop <- as.vector(d %*% s)
     conflict <- apply(d, 1, function(v) any(v > 1e-12, na.rm = TRUE) &&
                                           any(v < -1e-12, na.rm = TRUE))
     out <- data.frame(threshold = z, model = m, check.names = FALSE)
-    for (j in seq_len(G)) out[[paste0("diff_NB_", lev[j])]] <- d[, j]
+    # with credible intervals (nb_val(interval = )): the bounds after each
+    # difference; for the population, from the draws of the whole sample (so
+    # only with the sample's shares)
+    for (j in seq_len(G)) {
+      out[[paste0("diff_NB_", lev[j])]] <- d[, j]
+      if (has_ci) {
+        out[[paste0("diff_NB_", lev[j], "_lower")]] <- ci_lo[, j]
+        out[[paste0("diff_NB_", lev[j], "_upper")]] <- ci_hi[, j]
+      }
+    }
     out$diff_NB_population <- pop
+    if (has_ci && is.null(shares)) {
+      ci <- diff_interval(x, m, comp_at)
+      out$diff_NB_population_lower <- ci$lower
+      out$diff_NB_population_upper <- ci$upper
+    }
     out$signs <- ifelse(apply(d, 1, anyNA), NA, ifelse(conflict, "opposite", "same"))
     if (G == 2) {
       K <- -(s[2] * d[, 2]) / (s[1] * d[, 1])
@@ -242,8 +293,9 @@ subgroup_check <- function(x, comparator = NULL, k = NULL, shares = NULL) {
   }
   tab <- do.call(rbind, rows)
   rownames(tab) <- NULL
-  list(table = tab, comparator = comparator, why = why, shares = s, k = kk, levels = lev,
-       variable = sg$variable)
+  list(table = tab, comparator = comparator, comparator_at = comp_at,
+       comparator_text = comparator_text(x, comparator, long = TRUE), shares = s, k = kk,
+       levels = lev, variable = sg$variable)
 }
 
 # The lines of summary() about the subgroups.
@@ -252,8 +304,7 @@ subgroup_lines <- function(chk) {
   lev <- chk$levels
   lines <- paste0("Subgroups (", chk$variable, "): ",
                   paste0(lev, " (", round(100 * s), "%)", collapse = ", "),
-                  "; difference in net benefit (diff_NB) against ", chk$comparator,
-                  if (!is.null(chk$why)) paste0(", ", chk$why))
+                  "; difference in net benefit (diff_NB) against ", chk$comparator_text)
   tab <- chk$table
   for (m in unique(tab$model)) {
     t <- tab[tab$model == m, ]
@@ -397,11 +448,11 @@ print.voipred_k_value <- function(x, ...) {
 # The subgroup-specific differences in net benefit against the comparator
 # (diff_NB) across thresholds, one curve per subgroup (and model), with the
 # population difference.
-subgroup_curve_spec <- function(x, comparator, shares) {
+subgroup_curve_spec <- function(x, comparator, shares, bands = FALSE) {
   chk <- subgroup_check(x, comparator = comparator, shares = shares)
   tab <- chk$table
   several <- length(unique(tab$model)) > 1
-  curves <- list()
+  curves <- band <- list()
   for (m in unique(tab$model)) {
     t <- tab[tab$model == m, ]
     for (lev in c(chk$levels, "population")) {
@@ -409,14 +460,22 @@ subgroup_curve_spec <- function(x, comparator, shares) {
       lab <- if (lev == "population") "Population" else lev
       if (several) lab <- paste0(m, ": ", lab)
       curves[[length(curves) + 1]] <- curve_data(t$threshold, lab, t[[col]])
+      # credible intervals (if computed): a band around each curve
+      if (bands && !is.null(t[[paste0(col, "_lower")]]))
+        band[[length(band) + 1]] <- data.frame(x = t$threshold, label = lab,
+                                               lower = t[[paste0(col, "_lower")]],
+                                               upper = t[[paste0(col, "_upper")]])
     }
   }
   d <- do.call(rbind, curves)
   d$label <- factor(d$label, levels = unique(d$label))
   lev <- levels(d$label)
+  ctext <- comparator_text(x, chk$comparator)
   sp <- new_spec(d, stats::setNames(default_hues(length(lev)), lev), "Threshold Probability",
-                 paste0("Difference in NB against ", chk$comparator), hline = 0)
+                 paste0("Difference in NB against ", ctext), hline = 0,
+                 band = if (length(band)) do.call(rbind, band))
   sp$comparator <- chk$comparator
+  sp$comparator_text <- ctext
   sp
 }
 
@@ -479,7 +538,9 @@ subgroup_region_plot <- function(x, threshold, model, comparator, k, shares) {
     scale_color_manual(values = cols, name = NULL) +
     coord_cartesian(xlim = c(-lim, lim), ylim = c(-lim, lim)) +
     labs(x = paste0("Difference in NB in ", lev[1]), y = paste0("Difference in NB in ", lev[2]),
-         title = paste0(model, " at threshold ", threshold, ", against ", chk$comparator),
+         title = paste0(model, " at threshold ", threshold, ", against ", chk$comparator_at[j],
+                        if (chk$comparator == "best default")
+                          " (the best default strategy at this threshold)"),
          subtitle = if (!is.null(chk$k))
            paste0("Grey: inconsistency region (k_", lev[1], " / k_", lev[2], " = ",
                   fmt_num(chk$k$lower[1] / chk$k$lower[2]), "); the point is ",
