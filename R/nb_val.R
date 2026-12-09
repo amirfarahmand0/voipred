@@ -232,7 +232,8 @@
 #'     (`~ y`); 0/1, logical (`TRUE` is the event) or a two-level factor (the
 #'     event is level `"1"` if present, otherwise the second level, as in
 #'     `glm()`; the first line of every output names it, e.g.
-#'     `event = "yes"`, so check it there);
+#'     `event = "yes"`, so check it there). Text (a character vector such as
+#'     `"yes"` / `"no"`) is an error: turn it into a factor or into 0/1;
 #'   * survival: `~ Surv(time, status)` (or a `Surv` object, or the name of a
 #'     `Surv` column), with status 1 = event and 0 = censored;
 #'   * competing risks: `~ Surv(time, status)` where `status` is a **factor**
@@ -896,6 +897,14 @@ binary_outcome <- function(y, n) {
     y <- as.integer(y == binary_event(y))
   } else if (is.logical(y)) {
     y <- as.integer(y)
+  } else if (is.character(y)) {
+    # text is not turned into numbers (R would warn "NAs introduced by
+    # coercion"), and which word is the event is not guessed
+    v <- unique(y)
+    stop("`outcome` is text (", paste0("\"", utils::head(v, 3), "\"", collapse = ", "),
+         if (length(v) > 3) ", ...", "). Turn it into a factor whose second level is ",
+         "the event, e.g. factor(y, levels = c(\"no\", \"yes\")), or into 0/1.",
+         call. = FALSE)
   } else {
     y <- as.numeric(unclass(y))
     if (!all(y %in% c(0, 1)))

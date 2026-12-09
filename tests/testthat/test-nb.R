@@ -121,6 +121,12 @@ test_that("bad inputs give clear errors", {
   expect_error(nb_val(toy, fixed_model(toy$p[-1]), "y"), "returned 4 predictions for 5 rows")
   expect_error(nb_val(toy, fixed_model(toy$p), c(1, 2, 0, 0, 1)), "binary")
   expect_error(nb_val(toy, fixed_model(toy$p), c(1, NA, 0, 0, 1)), "missing")
+  # a text outcome: one clear error, without R's coercion warning
+  yn <- ifelse(toy$y == 1, "yes", "no")
+  expect_error(expect_no_warning(nb_val(toy, fixed_model(toy$p), yn)),
+               "`outcome` is text \\(\"yes\", \"no\"\\). Turn it into a factor")
+  toy_chr <- transform(toy, y = yn)
+  expect_error(expect_no_warning(nb_val(toy_chr, fixed_model(toy$p), "y")), "is text")
   expect_error(nb_val(toy, fixed_model(c(0.9, 0.2, 1.4, 0.05, 0.6)), "y"), "\\[0, 1\\]")
   expect_error(nb_val(as.list(toy), fixed_model(toy$p), "y"), "data frame")
   expect_error(nb_val(toy, fixed_model(toy$p), "y", weights = c(1, 1, -1, 1, 1)), "non-negative")

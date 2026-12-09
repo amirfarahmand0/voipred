@@ -43,7 +43,8 @@ of risks, a column name or a fitted model, e.g.
 (\code{~ y}); 0/1, logical (\code{TRUE} is the event) or a two-level factor (the
 event is level \code{"1"} if present, otherwise the second level, as in
 \code{glm()}; the first line of every output names it, e.g.
-\code{event = "yes"}, so check it there);
+\code{event = "yes"}, so check it there). Text (a character vector such as
+\code{"yes"} / \code{"no"}) is an error: turn it into a factor or into 0/1;
 \item survival: \code{~ Surv(time, status)} (or a \code{Surv} object, or the name of a
 \code{Surv} column), with status 1 = event and 0 = censored;
 \item competing risks: \code{~ Surv(time, status)} where \code{status} is a \strong{factor}
