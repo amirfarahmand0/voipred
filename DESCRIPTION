@@ -28,7 +28,8 @@ Imports:
     insight,
     ggplot2 (>= 3.4.0),
     Rcpp,
-    riskRegression (>= 2026.3.11)
+    riskRegression (>= 2026.3.11),
+    patchwork
 LinkingTo:
     Rcpp
 Suggests:
@@ -61,7 +62,6 @@ Suggests:
     rms,
     rstpm2,
     glmnet,
-    patchwork,
     plotly,
     htmlwidgets
 Remotes:

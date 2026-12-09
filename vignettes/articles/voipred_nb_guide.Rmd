@@ -858,7 +858,7 @@ nb_val(data = df_val_binary, predicted_risk = df_val_binary$p_glm[-1], outcome =
 | `bands` | `FALSE` (default): the curves only. `TRUE`: also the credible intervals (computed with `nb_val(interval = )`) as shaded bands; for a result without them, an error says to compute them with `nb_val(interval = 0.95)`. |
 | `threshold`, `model`, `comparator`, `k`, `shares` | For the subgroup plots (see "Subgroups"). |
 | `smooth` | `FALSE` (default): the curves as estimated. `TRUE`: smoothed over the thresholds (LOESS, span 0.25), or a number for the span; treat all and treat none are not smoothed. |
-| `interactive` | `TRUE` for an interactive plot (needs the plotly package). |
+| `interactive` | `TRUE` for an interactive plot (needs the optional plotly package: `install.packages("plotly")`). |
 
 The legend lists the models first, then Treat All and Treat None, as the
 tables do. An argument the plot does not have is an error. See

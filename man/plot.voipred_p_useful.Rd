@@ -28,8 +28,8 @@ non-negative, probabilities within 0 and 1); treat all and treat none are
 not smoothed. The jagged curves can also be informative, so the default is
 not to smooth.}
 
-\item{interactive}{\code{TRUE} for an interactive plot (needs the plotly
-package). Default \code{FALSE}.}
+\item{interactive}{\code{TRUE} for an interactive plot. It needs the plotly
+package, which is optional: \code{install.packages("plotly")}. Default \code{FALSE}.}
 }
 \value{
 A ggplot object, or a plotly widget with \code{interactive = TRUE}.

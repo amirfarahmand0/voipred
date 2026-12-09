@@ -46,8 +46,8 @@
 #'   (`"All"`) and of each subgroup together; or the names of the ones to
 #'   draw, among `"All"` and the subgroups, e.g. `c("All", "female")`. Default
 #'   `FALSE`: the whole sample. The same argument as in [plot.voipred_evsi()].
-#' @param interactive `TRUE` for an interactive plot (needs the plotly
-#'   package). Default `FALSE`.
+#' @param interactive `TRUE` for an interactive plot. It needs the plotly
+#'   package, which is optional: `install.packages("plotly")`. Default `FALSE`.
 #' @return A ggplot object, or a plotly widget with `interactive = TRUE`.
 #' @seealso [evpi()], [plot.voipred_nb()]
 #' @examples
@@ -188,8 +188,8 @@ subgroup_choice <- function(subgroups, x, made_by) {
 #'   them, at one threshold unless `thresholds` is given. Default `FALSE`: the
 #'   whole sample. (This argument was called `subgroup`: the old name still
 #'   works, with a message.)
-#' @param interactive `TRUE` for an interactive plot (needs the plotly
-#'   package). Default `FALSE`.
+#' @param interactive `TRUE` for an interactive plot. It needs the plotly
+#'   package, which is optional: `install.packages("plotly")`. Default `FALSE`.
 #' @return A ggplot object, or a plotly widget with `interactive = TRUE`.
 #' @seealso [evsi()], [plot.voipred_nb()]
 #' @examples
@@ -293,8 +293,8 @@ plot.voipred_evsi <- function(x, ..., thresholds = NULL, labels = NULL, colors =
 #'   non-negative, probabilities within 0 and 1); treat all and treat none are
 #'   not smoothed. The jagged curves can also be informative, so the default is
 #'   not to smooth.
-#' @param interactive `TRUE` for an interactive plot (needs the plotly
-#'   package). Default `FALSE`.
+#' @param interactive `TRUE` for an interactive plot. It needs the plotly
+#'   package, which is optional: `install.packages("plotly")`. Default `FALSE`.
 #' @return A ggplot object, or a plotly widget with `interactive = TRUE`.
 #' @seealso [evpi()], [plot.voipred_p_best()]
 #' @examples
@@ -384,8 +384,8 @@ plot.voipred_p_useful <- function(x, ..., labels = NULL, colors = NULL, smooth =
 #'   non-negative, probabilities within 0 and 1); treat all and treat none are
 #'   not smoothed. The jagged curves can also be informative, so the default is
 #'   not to smooth.
-#' @param interactive `TRUE` for an interactive plot (needs the plotly
-#'   package). Default `FALSE`.
+#' @param interactive `TRUE` for an interactive plot. It needs the plotly
+#'   package, which is optional: `install.packages("plotly")`. Default `FALSE`.
 #' @return A ggplot object, or a plotly widget with `interactive = TRUE`.
 #' @seealso [evpi()], [plot.voipred_p_useful()]
 #' @examples

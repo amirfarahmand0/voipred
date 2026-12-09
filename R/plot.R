@@ -79,7 +79,8 @@
 #'   default: the models' labels.
 #' @param evpi,evsi Optional results of [evpi()] and [evsi()], drawn in a panel
 #'   below the decision curve: EVPI, and EVSI for each future sample size,
-#'   against the threshold. The static version needs the patchwork package.
+#'   against the threshold. The static version is drawn with the patchwork
+#'   package, which is installed with voipred.
 #' @param bands `FALSE` (default): the curves only. `TRUE`: also the credible
 #'   intervals of the results (computed with `nb_val(interval = )`), as shaded
 #'   bands around each model's curve (and Treat All in the decision curve), in
@@ -109,8 +110,8 @@
 #'   non-negative, probabilities within 0 and 1); treat all and treat none are
 #'   not smoothed. The jagged curves can also be informative, so the default is
 #'   not to smooth.
-#' @param interactive `TRUE` for an interactive plot (needs the plotly
-#'   package). Default `FALSE`.
+#' @param interactive `TRUE` for an interactive plot. It needs the plotly
+#'   package, which is optional: `install.packages("plotly")`. Default `FALSE`.
 #' @return A ggplot object, a patchwork object (with `evpi` or `evsi`), or a
 #'   plotly widget (`interactive = TRUE`).
 #' @seealso [nb_val()], [plot.voipred_evpi()], [plot.voipred_evsi()],
@@ -140,7 +141,7 @@
 #' \donttest{
 #' set.seed(1)
 #' e <- evpi(res1, n_sim = 200)
-#' if (requireNamespace("patchwork", quietly = TRUE)) plot(res1, evpi = e)
+#' plot(res1, evpi = e)
 #' if (requireNamespace("plotly", quietly = TRUE)) plot(res1, evpi = e, interactive = TRUE)
 #' }
 #' @export

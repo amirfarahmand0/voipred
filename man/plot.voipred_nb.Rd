@@ -44,7 +44,8 @@ default: the models' labels.}
 
 \item{evpi, evsi}{Optional results of \code{\link[=evpi]{evpi()}} and \code{\link[=evsi]{evsi()}}, drawn in a panel
 below the decision curve: EVPI, and EVSI for each future sample size,
-against the threshold. The static version needs the patchwork package.}
+against the threshold. The static version is drawn with the patchwork
+package, which is installed with voipred.}
 
 \item{colors}{Optional colours of the curves, instead of the defaults:
 named by label, e.g. \code{c(Full = "darkred", "Treat All" = "grey50")} (any
@@ -87,8 +88,8 @@ non-negative, probabilities within 0 and 1); treat all and treat none are
 not smoothed. The jagged curves can also be informative, so the default is
 not to smooth.}
 
-\item{interactive}{\code{TRUE} for an interactive plot (needs the plotly
-package). Default \code{FALSE}.}
+\item{interactive}{\code{TRUE} for an interactive plot. It needs the plotly
+package, which is optional: \code{install.packages("plotly")}. Default \code{FALSE}.}
 }
 \value{
 A ggplot object, a patchwork object (with \code{evpi} or \code{evsi}), or a
@@ -180,7 +181,7 @@ plot(res1, res2, type = "delta")
 \donttest{
 set.seed(1)
 e <- evpi(res1, n_sim = 200)
-if (requireNamespace("patchwork", quietly = TRUE)) plot(res1, evpi = e)
+plot(res1, evpi = e)
 if (requireNamespace("plotly", quietly = TRUE)) plot(res1, evpi = e, interactive = TRUE)
 }
 }

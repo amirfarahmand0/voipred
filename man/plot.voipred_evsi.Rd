@@ -63,8 +63,8 @@ works, with a message.)}
 each curve over the future sample sizes (curves with fewer than 6 sizes
 are left as they are). Default \code{FALSE}.}
 
-\item{interactive}{\code{TRUE} for an interactive plot (needs the plotly
-package). Default \code{FALSE}.}
+\item{interactive}{\code{TRUE} for an interactive plot. It needs the plotly
+package, which is optional: \code{install.packages("plotly")}. Default \code{FALSE}.}
 }
 \value{
 A ggplot object, or a plotly widget with \code{interactive = TRUE}.

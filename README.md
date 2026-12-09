@@ -26,7 +26,9 @@ library(voipred)
 Install (or update) in a new R session (RStudio: Session > Restart R): R
 cannot replace a package that is loaded, which gives the warning "package
 'voipred' is in use and will not be installed". Running it again updates
-voipred when GitHub has a newer version. voipred needs riskRegression
+voipred when GitHub has a newer version. The command also installs the
+packages voipred needs. Interactive plots (`interactive = TRUE`) need one
+more package, which is optional: `install.packages("plotly")`. voipred needs riskRegression
 2026.3.11 or later, and a compiler for its C++ code (Rtools on Windows, the
 Xcode command line tools on macOS).
 

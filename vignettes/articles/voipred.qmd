@@ -105,8 +105,11 @@ remotes::install_github("amirfarahmand0/voipred_dev")
 library(voipred)
 ```
 
-It contains compiled (C++) code, so installing it needs a compiler (Rtools
-on Windows, the Xcode command line tools on macOS). Install or update it in
+This also installs the packages voipred needs. Interactive plots
+(`interactive = TRUE`) need one more package, which is optional:
+`install.packages("plotly")`. voipred contains
+compiled (C++) code, so installing it needs a compiler (Rtools on Windows,
+the Xcode command line tools on macOS). Install or update it in
 a new R session: R cannot replace a package that is loaded.
 
 ## Example data {#sec-data}
@@ -1020,7 +1023,7 @@ d[round(d$threshold, 2) %in% c(0.02, 0.05, 0.1), ]
 Thresholds made with `seq()` are not exact decimals, so select them with
 `round()`, as above. The plots take `labels` (other names for the curves),
 `colors` (e.g. `colors = c(Full = "darkred")`) and `interactive = TRUE` (with
-the plotly package).
+the optional plotly package).
 
 ### Smoothing the curves
 

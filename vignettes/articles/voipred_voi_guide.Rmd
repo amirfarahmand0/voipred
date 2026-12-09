@@ -42,9 +42,9 @@ The help pages give the full details: `?evpi` (with P(useful) and P(best)),
 
 ## Installation
 
-voipred is installed from GitHub. plotly (interactive plots) and
-patchwork (the panel below a static decision curve) are optional; partykit
-and coin are only used for the censoring tree in the EVPI section.
+voipred is installed from GitHub. patchwork (the panel
+below a static decision curve) is installed with it; plotly (interactive
+plots) is optional; partykit and coin are only used for the censoring tree in the EVPI section.
 voipred has compiled (C++) code, so installing it needs a C++ compiler:
 Rtools on Windows, the Xcode command line tools on macOS
 (`xcode-select --install`); Linux has one already.
@@ -95,9 +95,8 @@ if (!nzchar(Sys.getenv("_R_CHECK_PACKAGE_NAME_"))) {
 ```
 
 Every package this guide uses is checked and loaded here, so that a missing
-one is reported at the start rather than halfway through (plotly and
-patchwork are only needed for the plots with panels and the interactive
-plots):
+one is reported at the start rather than halfway through (plotly is
+only needed for the interactive plots):
 
 ```{r library}
 pkgs <- c("voipred", "survival", "riskRegression", "prodlim", "partykit",
