@@ -150,13 +150,27 @@ test_that("print(), as.data.frame(), plots, c() and survival outcomes", {
   res <- nb_val(d, "p", "y", thresholds = c(0.0625, 0.1), label = "Model", subgroup = "group")
   expect_output(print(res), "# Subgroups \\(group\\): Group 1, Group 2; summary\\(\\) checks them")
   df <- as.data.frame(res)
-  expect_named(df, c("threshold", "model", "subgroup", "n", "NB_model", "NB_all", "NB_none",
-                     "delta_NB", "net_FP_avoided", "comparator", "diff_NB"))
+  expect_named(df, c("threshold", "subgroup", "n", "model", "Se", "Sp", "NB_model", "NB_all",
+                     "NB_none", "delta_NB", "net_FP_avoided", "comparator", "diff_NB",
+                     "TP", "FP", "FN", "TN"))
+  # the counts of each subgroup are its own
+  expect_equal(sum(df[df$subgroup == "Group 1" & df$threshold == 0.1, c("TP", "FP", "FN", "TN")]), 100)
   expect_equal(levels(df$subgroup), c("All", "Group 1", "Group 2"))
   expect_equal(nrow(df), 2 * 3)
   expect_true("NB_model_per_1000" %in% names(as.data.frame(res, per = 1000)))
   expect_s3_class(plot(res, type = "subgroups"), "ggplot")
-  expect_equal(levels(plot(res, type = "subgroups")$data$label), c("Group 1", "Group 2", "Population"))
+  ps <- plot(res, type = "subgroups")
+  expect_equal(levels(ps$data$label), c("Group 1", "Group 2", "Population"))
+  # the curves of a model are shades of its colour in the decision curve
+  # (one hue, the population darkest), not the colours of other strategies
+  hue_of <- function(col) {
+    rgb <- grDevices::col2rgb(col) / 255
+    grDevices::rgb2hsv(rgb[1], rgb[2], rgb[3], maxColorValue = 1)[1]
+  }
+  cols <- unique(ggplot2::layer_data(ps, length(ps$layers))$colour)
+  model_col <- default_hues(3)[3]
+  expect_true(all(abs(vapply(cols, hue_of, numeric(1)) - hue_of(model_col)) < 0.06))
+  expect_length(unique(cols), 3)
   p <- plot(res, type = "region", threshold = 0.0625, k = c(`Group 1` = 60, `Group 2` = 45))
   expect_s3_class(p, "ggplot")
   expect_match(p$labels$subtitle, "inside it")

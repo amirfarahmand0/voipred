@@ -18,7 +18,7 @@ source_fun("bayesDCA/R/dca.R", ".dca_binary")
 source_fun("evsiexval/R/core.R", "EVSI")
 
 ref0 <- readRDS("fixtures/voi_reference.rds")
-data(gusto, package = "voipred.dev")
+data(gusto, package = "voipred")
 g <- gusto
 g$kill <- (as.numeric(g$Killip) > 1) * 1
 us <- which(g$regl %in% c(1, 7, 9, 10, 11, 12, 14, 15))

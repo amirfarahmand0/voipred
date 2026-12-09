@@ -30,7 +30,14 @@ test_that("nb_val() returns a list with its parts, not attributes", {
   expect_equal(r$outcome$prevalence, mean(s$val$day30))
   expect_length(r$risk[, 1], 500)
   expect_equal(r$counts$threshold, s$z)
-  expect_equal(as.data.frame(r), r$estimates)
+  # as.data.frame(): the estimates, with Se and Sp and (binary) the counts
+  d <- as.data.frame(r)
+  expect_named(d, c("threshold", "model", "Se", "Sp", "NB_model", "NB_all", "NB_none",
+                    "delta_NB", "net_FP_avoided", "TP", "FP", "FN", "TN"))
+  expect_equal(d[names(r$estimates)], r$estimates)
+  expect_equal(d[c("TP", "FP", "FN", "TN")], r$counts[c("TP", "FP", "FN", "TN")])
+  expect_equal(d$Se, d$TP / (d$TP + d$FN))
+  expect_equal(d$Sp, summary(r)$table$Sp)
   # survival: horizon, cause and censoring; no counts
   sv <- rott_split()
   cx <- survival::coxph(surv_formula, data = sv$dev)
@@ -68,7 +75,7 @@ test_that("print() and summary() of nb_val() are short and say what the result i
   # the best strategy follows delta_NB and NB_all
   e <- s$r1$estimates
   expect_equal(best_strategy(s$r1), ifelse(e$delta_NB > 1e-12, s$r1$models,
-                                           ifelse(e$NB_all > 1e-12, "treat all", "treat none")))
+                                           ifelse(e$NB_all > 1e-12, "Treat All", "Treat None")))
   # chosen thresholds: all of them shown
   ch <- capture.output(summary(s$r1, thresholds = c(0.05, 0.2)))
   expect_false(any(grepl("more rows", ch)))
@@ -118,8 +125,9 @@ test_that("the value-of-information results are lists with print(), summary() an
     expect_identical(as.data.frame(x), x$estimates)
     out <- capture.output(print(x))
     # EVSI states the prior on its own lines (before and after the future study)
-    expect_match(out[1], paste0(paste(c(models, "Treat All", "Treat None"), collapse = ", "),
-                                "; binary, n = 500, ",
+    expect_match(out[1], paste0(paste(c(models, if (!inherits(x, "voipred_p_useful"))
+                                                  c("Treat All", "Treat None")), collapse = ", "),
+                                "; binary, n = 500, [0-9]+ events \\([0-9.]+%\\), ",
                                 if (!inherits(x, "voipred_evsi"))
                                   "prior improper Beta\\(0, 0\\), ",
                                 "200 posterior draws$"))
@@ -132,7 +140,33 @@ test_that("the value-of-information results are lists with print(), summary() an
   expect_s3_class(s$o, "voipred_evsi")
   expect_s3_class(s$pu, "voipred_p_useful")
   expect_s3_class(s$pb, "voipred_p_best")
-  expect_named(s$e$ENB, c("threshold", "Full", "Age", "Treat All", "Treat None"))
+  # the expected net benefit of every strategy: long, as P(best)
+  expect_named(s$e$ENB, c("threshold", "strategy", "ENB"))
+  expect_equal(unique(s$e$ENB$strategy), c("Full", "Age", "Treat All", "Treat None"))
+  expect_equal(as.data.frame(s$e, what = "ENB"), s$e$ENB)
+  expect_equal(as.data.frame(s$e, what = "p_best"), s$pb$estimates)
+  expect_equal(as.data.frame(s$e, what = "p_useful"), s$e$p_useful$estimates)
+  expect_error(as.data.frame(s$e, what = "nope"), "`what` must be")
+  # every summary() has the same elements
+  for (x in list(s$r1, s$e, s$pu, s$pb, s$o)) {
+    sx <- summary(x)
+    expect_named(sx, c("header", "lines", "table", "subgroups", "all_rows"))
+    expect_type(sx$lines, "character")
+    expect_s3_class(sx$table, "data.frame")
+    expect_true(all(vapply(sx$table[setdiff(names(sx$table), c("model", "strategy"))],
+                           is.numeric, logical(1))))
+  }
+  # an argument a method does not have is an error, in every method
+  for (x in list(s$r1, s$e, s$pu, s$pb, s$o)) {
+    expect_error(print(x, bogus = 1), "Unknown argument `bogus` to print\\(\\)")
+    expect_error(summary(x, bogus = 1), "Unknown argument `bogus` to summary\\(\\)")
+    expect_error(as.data.frame(x, bogus = 1), "Unknown argument `bogus` to as.data.frame\\(\\)")
+    expect_error(print(summary(x), bogus = 1), "Unknown argument `bogus` to print\\(\\)")
+    expect_s3_class(data.frame(x), "data.frame")      # data.frame() passes stringsAsFactors
+  }
+  expect_error(summary(s$r1, unit = "fp_avoided"), "net_FP_avoided")
+  expect_error(summary(s$pb, per = 1000), "probabilities")
+  expect_error(as.data.frame(s$pu, per = 1000), "probabilities")
   expect_equal(s$o$future_n, c(250, 1000))
   expect_equal(s$pb$strategies, c("Full", "Age", "Treat All", "Treat None"))
   # print(): long tables, one row per threshold and model / strategy / sample size
@@ -151,39 +185,49 @@ test_that("the value-of-information results are lists with print(), summary() an
   expect_named(se$table, c("threshold", "EVPI", "rEVPI"))
   expect_equal(se$table$rEVPI, s$e$estimates$rEVPI)
   so <- summary(s$o)
-  expect_equal(nrow(so$table), 3 * 2)                   # the 3 thresholds with the largest EVPI, 2 sizes
-  expect_named(so$table, c("threshold", "future_n", "EVSI", "EVPI", "EVSI / EVPI"))
+  expect_equal(nrow(so$table), length(s$z) * 2)         # every threshold, 2 sizes
+  expect_named(so$table, c("threshold", "future_n", "EVSI", "EVPI", "EVSI_share"))
+  # EVSI as a share of EVPI, a number (NA where EVPI is 0), printed in percent
+  pos <- so$table$EVPI > 1e-12
+  expect_equal(so$table$EVSI_share[pos], (so$table$EVSI / so$table$EVPI)[pos])
+  expect_true(all(is.na(so$table$EVSI_share[!pos])))
+  expect_true(any(grepl("[0-9]+%$| -$", capture.output(print(so)))))
   top <- s$o$estimates[s$o$estimates$future_n == 250, ]
-  expect_setequal(unique(so$table$threshold), top$threshold[order(-top$EVPI)][1:3])
-  expect_match(so$table[["EVSI / EVPI"]][1], "^[0-9-]+%$|^-$")
-  expect_match(so$lines, "with the largest EVPI")
+  expect_match(so$lines, paste0("^EVPI is largest at threshold ",
+                                format(top$threshold[which.max(top$EVPI)], nsmall = 2),
+                                ": EVSI is [0-9]+%, [0-9]+% of it with 250, 1,000 more patients$"))
   expect_equal(nrow(summary(s$o, thresholds = 0.05)$table), 2)
   # P(best): the most likely best strategy as a line, P(best) of each strategy in the table
   sb <- summary(s$pb)
   expect_match(sb$lines, "^Most likely best: ")
   expect_named(sb$table, c("threshold", "strategy", "p_best"))
-  expect_match(summary(s$o, thresholds = 0.05)$lines, "at the chosen thresholds")
+  # P(useful): the thresholds where it is high, uncertain and low in words
+  # (one line per model), and P(useful) at each threshold in the table
   sp <- summary(s$pu)
-  expect_named(sp$table, c("model", "P > 0.95", "0.5 to 0.95", "P < 0.5"))
-  expect_equal(sp$table$model, "Full")
-  expect_null(sp$at)
-  # chosen thresholds: P(useful) at each of them, after the bands
+  expect_named(sp$table, c("threshold", "model", "p_useful"))
+  expect_equal(sp$table, s$pu$estimates, ignore_attr = TRUE)
+  expect_length(sp$lines, 2)
+  expect_match(sp$lines[2], "^  Full: above 0.95 at .*; 0.5 to 0.95 at .*; below 0.5 at ")
+  # chosen thresholds: the rows of the table
   sp2 <- summary(s$pu, thresholds = c(0.05, 0.2))
-  expect_equal(sp2$at$threshold, c(0.05, 0.2), tolerance = 1e-12)
-  expect_equal(sp2$at$model, c("Full", "Full"))
-  expect_equal(sp2$at$p_useful,
+  expect_equal(sp2$table$threshold, c(0.05, 0.2), tolerance = 1e-12)
+  expect_equal(sp2$table$model, c("Full", "Full"))
+  expect_equal(sp2$table$p_useful,
                s$pu$estimates$p_useful[match(c(5, 20), round(100 * s$pu$estimates$threshold))])
-  po <- capture.output(sp2)
-  expect_true(any(grepl("At the chosen thresholds", po)))
-  expect_true(any(grepl("P > 0.95", po)))
+  expect_equal(sp2$lines, sp$lines)
+  expect_true(any(grepl("above 0.95 at", capture.output(sp2))))
   expect_error(summary(s$pu, thresholds = 0.055), "not among the thresholds")
   sb <- summary(s$pb)
-  # every strategy at every threshold, by threshold; the most likely best in the line
-  expect_equal(nrow(sb$table), nrow(s$pb$estimates))
-  expect_equal(sb$table$strategy[1:4], s$pb$strategies)
+  # one row per threshold: the most likely best strategy and its probability
+  # (print() and as.data.frame() have every strategy)
   w <- wide(s$pb$estimates, "strategy", "p_best", s$pb$strategies)
-  most <- s$pb$strategies[apply(as.matrix(w[, -1]), 1, which.max)]
+  top <- apply(as.matrix(w[, -1]), 1, which.max)
+  most <- s$pb$strategies[top]
+  expect_equal(sb$table$threshold, w$threshold)
+  expect_equal(sb$table$strategy, most)
+  expect_equal(sb$table$p_best, as.matrix(w[, -1])[cbind(seq_along(top), top)], ignore_attr = TRUE)
   expect_equal(sb$lines, paste("Most likely best:", segments_text(w$threshold, most)))
+  expect_equal(nrow(summary(s$pb, thresholds = c(0.05, 0.1))$table), 2)
   # survival: Bayesian bootstrap draws
   sv <- rott_split()
   cx <- survival::coxph(surv_formula, data = sv$dev)
@@ -192,7 +236,7 @@ test_that("the value-of-information results are lists with print(), summary() an
   ek <- evpi(k, n_sim = 20)
   expect_equal(ek$draws, "Bayesian bootstrap")
   expect_match(capture.output(print(ek))[1],
-               paste0("^EVPI: Cox, Treat All, Treat None; survival, horizon 5, n = 1482, censoring KM, prior improper ",
+               paste0("^EVPI: Cox, Treat All, Treat None; survival, horizon 5, n = 1482, risk by horizon [0-9.]+%, censoring KM, prior improper ",
                       "Beta\\(0, 0\\), 20 Bayesian bootstrap draws$"))
   # the same parts as the header of nb_val(): the censoring method and the prior
   cens <- survival::coxph(survival::Surv(dtimey, death == 0) ~ age + nodes, data = sv$val)
@@ -203,7 +247,7 @@ test_that("the value-of-information results are lists with print(), summary() an
   for (x in list(ek, ek$p_useful, ek$p_best, evsi(kc, future_n = 100, n_sim = 5)))
     # the prior is on the first line, or (EVSI) on the second
     expect_match(paste(capture.output(print(x))[1:2], collapse = " "),
-                 "survival, horizon 5, n = 1482, censoring cIPCW \\(coxph\\), .*prior improper")
+                 "survival, horizon 5, n = 1482, risk by horizon [0-9.]+%, censoring cIPCW \\(coxph\\), .*prior improper")
 })
 
 test_that("ranges of thresholds are written compactly", {

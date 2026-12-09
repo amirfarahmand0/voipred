@@ -10,8 +10,10 @@ evsi(x, ..., future_n, n_sim = 1000, labels = NULL)
 \item{x}{A result of \code{\link[=nb_val]{nb_val()}}, for one model or several.}
 
 \item{...}{More results of \code{\link[=nb_val]{nb_val()}}, for other models evaluated on the same
-data, outcome, thresholds and prior (and horizon, cause and censoring),
-combined as by \link[=c.voipred_nb]{c()}. A result with one model given here
+data (the same patients in the same order), outcome, thresholds and prior
+(and horizon, cause and censoring),
+combined as by \link[=c.voipred_nb]{c()} (results from different data are
+refused). A result with one model given here
 with a name is labelled with its name.}
 
 \item{future_n}{Sizes of the future validation sample: one or more
@@ -26,7 +28,8 @@ default: the models' labels.}
 An object of class \code{voipred_evsi}, a list with \code{estimates} (a data
 frame with columns \code{threshold}, \code{future_n}, \code{EVSI} and \code{EVPI}, one row per
 threshold and future sample size), \code{future_n}, \code{models}, \code{outcome},
-\code{censoring}, \code{prior}, \code{draws}, \code{n_sim} and \code{call}. It has \code{print()}, \code{summary()},
+\code{censoring}, \code{prior}, \code{draws}, \code{n_sim}, \code{n}, \code{case_weights}, \code{call} and,
+with subgroups, \code{subgroups} (see "Subgroups"). It has \code{print()}, \code{summary()},
 \code{plot()} and \code{as.data.frame()} methods; EVSI can also be drawn under the
 decision curve with \verb{plot(<nb_val result>, evsi = )}.
 }
@@ -90,6 +93,23 @@ every draw and the censoring weights recomputed from it (see
 
 The predicted risks are kept fixed in every draw. The expected net benefits
 are the means of the draws.
+}
+
+\section{Subgroups}{
+
+For a result of \code{\link[=nb_val]{nb_val()}} with \code{subgroup}, EVPI (with P(useful) and
+P(best)) and EVSI are also computed within each subgroup, each from its own
+patients and its own draws (for EVSI, a future study of patients of that
+subgroup), to inform further validation in specific subgroups. The result
+then has \code{subgroups}, a list with \code{variable} (the name of the subgroup
+variable) and \code{results} (a complete result for each subgroup, named by
+subgroup, on which every method works, e.g.
+\code{plot(e$subgroups$results[["female"]], type = "p_best")}). \code{summary()}
+reports each subgroup, \code{as.data.frame()} has all of them in one table
+(columns \code{subgroup}, \code{"All"} for the whole sample, and \code{n}), and
+\code{plot(subgroups = TRUE)} draws them together. With cIPCW, the censoring
+model is refitted on the whole sample in every draw, as for the subgroups'
+estimates.
 }
 
 \examples{

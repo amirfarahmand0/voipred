@@ -17,7 +17,7 @@ want to know whether their validation sample is large enough to trust its
 conclusion. A validation sample is finite, so the net benefit of a model is
 uncertain, and the strategy that looks best (a model, treating everyone, or
 treating no one) may not be the best in the population. The
-value-of-information (VoI) functions of voipred.dev measure how much that
+value-of-information (VoI) functions of voipred measure how much that
 uncertainty matters for the decision of which strategy to use, following
 Sadatsafavi et al. (2023, 2025) for EVPI and EVSI and Wynants et al. (2018)
 and Cruz and Korthauer (2025) for the probabilities that a model is useful or
@@ -42,26 +42,26 @@ The help pages give the full details: `?evpi` (with P(useful) and P(best)),
 
 ## Installation
 
-voipred.dev is installed from GitHub. plotly (interactive plots) and
+voipred is installed from GitHub. plotly (interactive plots) and
 patchwork (the panel below a static decision curve) are optional; partykit
 and coin are only used for the censoring tree in the EVPI section.
-voipred.dev has compiled (C++) code, so installing it needs a C++ compiler:
+voipred has compiled (C++) code, so installing it needs a C++ compiler:
 Rtools on Windows, the Xcode command line tools on macOS
 (`xcode-select --install`); Linux has one already.
 
 **Installation and updates are automatic.** When the guide is knitted, its
 first chunk (below) installs the packages it uses that are missing or too
-old, and installs voipred.dev from GitHub, or updates it when GitHub has a
+old, and installs voipred from GitHub, or updates it when GitHub has a
 newer version (otherwise it only checks, which takes a second or two). It
 runs before anything is loaded, which is what R needs to replace a package:
 RStudio's Knit button runs the guide in a new R session. If you run the
 chunks one by one instead, restart R first (Session > Restart R), so that
-voipred.dev can be updated; if it is already loaded, the chunk says so and
+voipred can be updated; if it is already loaded, the chunk says so and
 uses the installed version. Without internet access, the guide uses the
 installed versions.
 
 ```{r install, message = FALSE}
-# Installs what is missing, and voipred.dev (or its newer version) from GitHub,
+# Installs what is missing, and voipred (or its newer version) from GitHub,
 # before anything is loaded. Nothing is done during R CMD check.
 if (!nzchar(Sys.getenv("_R_CHECK_PACKAGE_NAME_"))) {
   if (is.null(getOption("repos")[["CRAN"]]) || getOption("repos")[["CRAN"]] == "@CRAN@")
@@ -78,18 +78,18 @@ if (!nzchar(Sys.getenv("_R_CHECK_PACKAGE_NAME_"))) {
   old <- function(p) !installed(p) || utils::packageVersion(p) < pkgs[[p]]
   new <- names(pkgs)[vapply(names(pkgs), old, logical(1))]
   if (length(new)) install.packages(new, lib = lib)
-  # voipred.dev: installed, or updated when GitHub has a newer version
-  if ("voipred.dev" %in% loadedNamespaces()) {
-    message("voipred.dev is already loaded in this R session, so it is not updated: ",
+  # voipred: installed, or updated when GitHub has a newer version
+  if ("voipred" %in% loadedNamespaces()) {
+    message("voipred is already loaded in this R session, so it is not updated: ",
             "knit the guide, or restart R (Session > Restart R) first.")
   } else {
     tryCatch(remotes::install_github("amirfarahmand0/voipred_dev", upgrade = "never",
                                      lib = lib),
-             error = function(e) message("voipred.dev could not be updated (",
+             error = function(e) message("voipred could not be updated (",
                                          conditionMessage(e), "); the installed version is used."))
   }
-  sha <- utils::packageDescription("voipred.dev")$RemoteSha
-  cat("voipred.dev", format(utils::packageVersion("voipred.dev")),
+  sha <- utils::packageDescription("voipred")$RemoteSha
+  cat("voipred", format(utils::packageVersion("voipred")),
       if (!is.null(sha)) paste("- GitHub commit", substr(sha, 1, 7)), "\n")
 }
 ```
@@ -100,13 +100,13 @@ patchwork are only needed for the plots with panels and the interactive
 plots):
 
 ```{r library}
-pkgs <- c("voipred.dev", "survival", "riskRegression", "prodlim", "partykit",
+pkgs <- c("voipred", "survival", "riskRegression", "prodlim", "partykit",
           "coin", "plotly", "patchwork")
 missing <- pkgs[!vapply(pkgs, requireNamespace, logical(1), quietly = TRUE)]
 if (length(missing))
   stop("These packages are missing (the first chunk installs them): ",
        paste(missing, collapse = ", "))
-library(voipred.dev)
+library(voipred)
 library(survival)
 ```
 
@@ -114,7 +114,7 @@ library(survival)
 
 **Binary outcome.** GUSTO-I was an international randomized trial of four
 thrombolytic strategies in 40,830 patients with acute myocardial infarction
-(GUSTO investigators, 1993); voipred.dev ships its data as `gusto`. The
+(GUSTO investigators, 1993); voipred ships its data as `gusto`. The
 outcome is death within 30 days (`day30`), about 7% of patients. We fit two
 logistic models on a random development sample of 5000 patients: a "full"
 model (age, Killip class, systolic blood pressure, pulse, previous
@@ -325,8 +325,9 @@ print(pu)
 ```
 
 **`summary()`** gives, for each model, the thresholds where P(useful) is above
-0.95, between 0.5 and 0.95, and below 0.5; with `thresholds`, it also gives
-P(useful) at each of them. A P(useful) near 0.5 means that the data give no
+0.95, between 0.5 and 0.95, and below 0.5 (in words), and then P(useful) at
+each threshold (all thresholds by default, of which the first 10 are
+printed, or those in `thresholds`). A P(useful) near 0.5 means that the data give no
 evidence either way (the model's net benefit is about that of the best
 default strategy), not that the model is likely to be useful:
 
@@ -374,17 +375,21 @@ print(pb)
 ```
 
 **`summary()`** gives the strategy most likely to be the best along the
-thresholds, and P(best) of each strategy (all thresholds by default, or
-those in `thresholds`):
+thresholds, and at each threshold that strategy with its P(best) (all
+thresholds by default, or those in `thresholds`); `print()` and
+`as.data.frame()` have P(best) of every strategy:
 
 ```{r pb-summary}
 summary(pb, thresholds = c(0.02, 0.05, 0.1, 0.2))
 ```
 
-**`plot()`** draws one curve per strategy:
+**`plot()`** draws one curve per strategy, the models first, then Treat All
+and Treat None (as in every table and legend), in their colours of the
+decision curve; `labels` renames the models:
 
 ```{r pb-plot}
 plot(pb)
+plot(pb, labels = c("Model A", "Model B"))
 ```
 
 **Competing risks:**
@@ -414,8 +419,9 @@ positives at different thresholds. EVPI is the result `e` itself.
 **Subgroups.** For a result of `nb_val()` with `subgroup`, `evpi()` and
 `evsi()` also give EVPI and EVSI within each subgroup (in
 `$subgroups$results`, in `summary()` and, with a `subgroup` column, in
-`as.data.frame()`; `plot(e, subgroups = TRUE)` and `plot(o, subgroup = )` draw
-them), to inform further validation in specific subgroups. **Smoothing.**
+`as.data.frame()`; `plot(e, subgroups = TRUE)` and `plot(o, subgroups = TRUE)`
+draw them, and `subgroups = "<name>"` only some), to inform further validation
+in specific subgroups. **Smoothing.**
 `plot(..., smooth = TRUE)` smooths the curves over the thresholds (off by
 default).
 
@@ -436,9 +442,16 @@ summary(e, thresholds = c(0.02, 0.05, 0.1, 0.2))
 ```
 
 The whole table, `as.data.frame(e)`, also has $ENB_{current}$ and
-$ENB_{perfect}$, and `e$ENB` the expected net benefit of each strategy.
+$ENB_{perfect}$, and `as.data.frame(e, what = "ENB")` (also `e$ENB`) the
+expected net benefit of each strategy, one row per threshold and strategy:
 
-**`plot()`** draws EVPI, or the relative EVPI, against the threshold:
+```{r evpi-enb}
+head(as.data.frame(e, what = "ENB"), 4)
+```
+
+**`plot()`** draws EVPI, or the relative EVPI, against the threshold. The
+relative EVPI is not drawn where it is not defined or infinite, but the
+threshold axis is the same in both plots:
 
 ```{r evpi-plot}
 plot(e)
@@ -584,9 +597,11 @@ bootstrap of the data, with no prior information):
 print(o)
 ```
 
-**`summary()`** gives EVSI as a percentage of EVPI, at the 3 thresholds with
-the largest EVPI (or at chosen `thresholds`): how much of the value of
-perfect information a study of each size would give:
+**`summary()`** gives EVSI as a share of EVPI (`EVSI_share`, printed in
+percent; "-" where EVPI is 0): how much of the value of perfect information a
+study of each size would give. The line above the table says it for the
+threshold with the largest EVPI, and the table has every threshold (the
+first 10 are printed), or those in `thresholds`:
 
 ```{r evsi-summary}
 summary(o)
@@ -594,8 +609,10 @@ summary(o, thresholds = c(0.05, 0.1, 0.2))
 ```
 
 **`plot()`** draws EVSI against the future sample size, one curve per
-threshold (all thresholds if there are at most 5, otherwise the 4 with the
-largest EVPI, or those in `thresholds`), with EVPI as a dashed line:
+threshold, with EVPI as a dashed line. By default it draws the thresholds
+where EVPI is above 0 (where EVPI is 0, EVSI is 0 too: a flat line), at most
+the 4 with the largest EVPI; `thresholds` chooses them. The curves have their
+own colours, not those of the models, Treat All and Treat None:
 
 ```{r evsi-plot}
 plot(o)
@@ -631,11 +648,29 @@ model, strategy or future sample size):
 
 | Data frame | Columns |
 |---|---|
-| `as.data.frame(e)` | `threshold`, `ENB_current`, `ENB_perfect`, `EVPI`, `rEVPI` (with `unit = "fp_avoided"`, also `EVPI_fp_avoided`) |
-| `as.data.frame(e$p_useful)` | `threshold`, `model`, `p_useful` |
-| `as.data.frame(e$p_best)` | `threshold`, `strategy`, `p_best` |
-| `as.data.frame(o)` (EVSI) | `threshold`, `future_n`, `EVSI`, `EVPI` |
-| `as.data.frame(res_bin)` (net benefit) | `threshold`, `model`, `NB_model`, `NB_all`, `NB_none`, `delta_NB` |
+| `as.data.frame(e)` | `threshold`, `ENB_current`, `ENB_perfect`, `EVPI`, `rEVPI` (with `unit = "fp_avoided"`, also `EVPI_FP_avoided`) |
+| `as.data.frame(e, what = "ENB")` | `threshold`, `strategy`, `ENB` |
+| `as.data.frame(e$p_useful)` (or `what = "p_useful"`) | `threshold`, `model`, `p_useful` |
+| `as.data.frame(e$p_best)` (or `what = "p_best"`) | `threshold`, `strategy`, `p_best` |
+| `as.data.frame(o)` (EVSI) | `threshold`, `future_n`, `EVSI`, `EVPI` (with `unit = "fp_avoided"`, also `EVSI_FP_avoided`, `EVPI_FP_avoided`) |
+| `as.data.frame(res_bin)` (net benefit) | `threshold`, `model`, `Se`, `Sp`, `NB_model`, `NB_all`, `NB_none`, `delta_NB`, `net_FP_avoided`, and for a binary outcome `TP`, `FP`, `FN`, `TN` |
+
+With subgroups, every table has the columns `subgroup` (`"All"` for the whole
+sample) and `n` after `threshold`.
+
+**One layout.** The methods work in the same way for every result: the tables
+have fixed column names and are sorted by threshold; `summary()` always
+returns a list with `header`, `lines` (the findings in words), `table` (a
+data frame of numbers), `subgroups` and `all_rows`; the strategies are always
+called "Treat All" and "Treat None" and listed after the models; and an
+argument that a method does not have (e.g. `per` for P(useful), a
+probability) is an error rather than being silently ignored:
+
+```{r one-layout, error = TRUE}
+names(summary(e))
+names(summary(e$p_best))
+summary(e$p_useful, per = 1000)
+```
 
 ```{r df}
 d_evpi <- as.data.frame(e)
@@ -743,6 +778,8 @@ evsi(res_bin)                                 # future_n is required
 plot(o, thresholds = 0.055)                   # not a threshold of the result
 evpi(res_bin, labels = "a")                   # one label per model
 plot(res_bin, evpi = pu)                      # evpi = must be a result of evpi()
+plot(o, o)                                    # the EVSI plot draws one result
+summary(e, bogus = 1)                         # an argument the method does not have
 plot(res_bin, colors = c(Nope = "red"))       # colours named by label
 ```
 
@@ -751,7 +788,7 @@ plot(res_bin, colors = c(Nope = "red"))       # colours named by label
 The models in this guide were given to one call of `nb_val()`. Results
 computed separately, for example by different people or at different times,
 can be given to the VoI functions together, as long as they come from the
-same data (the same patients in the same order; voipred.dev stops with an
+same data (the same patients in the same order; voipred stops with an
 error otherwise), outcome, thresholds and prior (and horizon and censoring):
 `evpi(res_a, res_b)` (with its P(useful) and P(best)) and
 `evsi(res_a, res_b, future_n = ...)`. They are combined (as by `c()`), and the

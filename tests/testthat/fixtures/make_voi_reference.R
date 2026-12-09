@@ -3,7 +3,7 @@
 # Not run by the tests; kept to show how the reference values were made.
 # Needs predtools (remotes::install_github("resplab/predtools")).
 library(predtools)
-data(gusto, package = "voipred.dev")
+data(gusto, package = "voipred")
 g <- gusto
 us <- which(g$regl %in% c(1, 7, 9, 10, 11, 12, 14, 15))
 set.seed(123)

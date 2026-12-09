@@ -33,6 +33,13 @@ test_that("plot() of evpi(): EVPI or relative EVPI against the threshold", {
   pr <- plot(s$e, type = "relative")
   expect_equal(ggplot2::layer_data(pr, 1)$yintercept, 1)
   expect_equal(line_data(pr)[["EVPI"]], s$e$estimates$rEVPI[is.finite(s$e$estimates$rEVPI)])
+  # the threshold axis covers every threshold, also where relative EVPI is not
+  # defined, as the plot of EVPI does
+  expect_equal(pr$coordinates$limits$x, range(s$e$estimates$threshold))
+  expect_equal(p$coordinates$limits$x, range(s$e$estimates$threshold))
+  # sentence case in every axis title
+  expect_equal(p$labels$x, "Threshold probability")
+  expect_equal(pr$labels$x, "Threshold probability")
   # several results, labelled by argument names or `labels`
   p2 <- plot(s$e, single = s$e1)
   expect_equal(levels(p2$data$label), c("EVPI 1", "single"))
@@ -43,11 +50,26 @@ test_that("plot() of evpi(): EVPI or relative EVPI against the threshold", {
 
 test_that("plot() of evsi(): against the future sample size", {
   s <- voi_plot_setup()
-  p <- plot(s$o)
+  p <- plot(s$o, thresholds = c(0.01, 0.02, 0.05, 0.1, 0.2))
   expect_s3_class(p, "ggplot")
   expect_equal(p$labels$x, "Future sample size")
   lv <- levels(p$data$label)
   expect_equal(lv, paste0("Threshold ", c(1, 2, 5, 10, 20), "%"))
+  # by default only the thresholds where EVPI is above 0 (elsewhere EVSI is a
+  # flat line at 0), with a message naming the others
+  ev <- s$o$estimates[s$o$estimates$future_n == 200, ]
+  pos <- ev$EVPI > 1e-12
+  expect_true(any(pos) && !all(pos))
+  expect_message(pd <- plot(s$o), "Not drawn: threshold.* where EVPI is 0")
+  expect_equal(levels(pd$data$label), paste0("Threshold ", 100 * ev$threshold[pos], "%"))
+  # the curves are not in the colours of the strategies (Treat All, Treat None, models)
+  cols <- unique(ggplot2::layer_data(p, length(p$layers))$colour)
+  expect_false(any(cols %in% default_hues(7)))
+  # the arguments of the other plots: labels and smooth
+  pl <- plot(s$o, thresholds = c(0.01, 0.02), labels = c("one", "two"), smooth = TRUE)
+  expect_equal(levels(pl$data$label), c("one", "two"))
+  expect_error(plot(s$o, thresholds = c(0.01, 0.02), labels = "a"), "`labels` must be 2 strings")
+  expect_error(plot(s$o, s$o), "draws one result of evsi\\(\\)")
   first <- p$data[p$data$label == lv[2], ]
   expect_equal(first$x, c(0, 200, 1000))
   expect_equal(first$value, c(0, s$o$estimates$EVSI[s$o$estimates$threshold == 0.02]))
@@ -60,7 +82,7 @@ test_that("plot() of evsi(): against the future sample size", {
   expect_error(plot(s$o, thresholds = 0.3), "not among the thresholds")
   big <- s$o
   big$estimates <- rbind(big$estimates, transform(big$estimates, threshold = threshold + 0.001))
-  expect_length(levels(plot(big)$data$label), 4)
+  expect_lte(length(levels(suppressMessages(plot(big))$data$label)), 4)
 })
 
 test_that("plot() of P(useful) and P(best): probabilities, in the colours of the decision curve", {
@@ -77,7 +99,7 @@ test_that("plot() of P(useful) and P(best): probabilities, in the colours of the
   expect_error(plot(s$pu, s$pu), "same label")
   expect_error(plot(s$pu, s$pu2, labels = "a"), "`labels` must be 2 strings")
   b <- plot(s$pb)
-  expect_equal(levels(b$data$label), c("Treat All", "Treat None", "Full", "Age"))
+  expect_equal(levels(b$data$label), c("Full", "Age", "Treat All", "Treat None"))
   expect_equal(line_data(b)[["Treat None"]], s$pb$estimates$p_best[s$pb$estimates$strategy == "Treat None"])
   col <- function(p, l) unique(ggplot2::layer_data(p, length(p$layers))$colour[
     levels(p$data$label)[ggplot2::layer_data(p, length(p$layers))$group] == l])
@@ -88,6 +110,12 @@ test_that("plot() of P(useful) and P(best): probabilities, in the colours of the
   }
   expect_error(plot(s$pu, s$pb), "plot\\(\\) needs results of P\\(useful\\) \\(e\\$p_useful, from evpi\\(\\)\\)")
   expect_error(plot(s$pb, foo = 1), "Unknown argument")
+  # P(best): `labels` renames the models, as in the other plots; one result at a time
+  expect_equal(levels(plot(s$pb, labels = c("a", "b"))$data$label),
+               c("a", "b", "Treat All", "Treat None"))
+  expect_equal(col(plot(s$pb, labels = c("a", "b")), "a"), col(dca, "Full"))
+  expect_error(plot(s$pb, labels = "a"), "`labels` must be 2 strings")
+  expect_error(plot(s$pb, s$pb), "draws one P\\(best\\) result")
 })
 
 test_that("plot() of nb_val() with an EVPI / EVSI panel below", {

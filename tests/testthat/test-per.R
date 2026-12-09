@@ -20,9 +20,10 @@ test_that("as.data.frame(): per-patient columns kept, scaled ones added", {
   cs <- per_case()
   K <- 1e5
   d <- as.data.frame(cs$res, per = K)
-  expect_equal(d[, 1:7], as.data.frame(cs$res))
-  expect_named(d, c("threshold", "model", "NB_model", "NB_all", "NB_none", "delta_NB",
-                    "net_FP_avoided", "NB_model_per_100000", "NB_all_per_100000",
+  expect_equal(d[, 1:13], as.data.frame(cs$res))
+  expect_named(d, c("threshold", "model", "Se", "Sp", "NB_model", "NB_all", "NB_none", "delta_NB",
+                    "net_FP_avoided", "TP", "FP", "FN", "TN",
+                    "NB_model_per_100000", "NB_all_per_100000",
                     "NB_none_per_100000", "delta_NB_per_100000", "net_FP_avoided_per_100000"))
   expect_equal(d$delta_NB_per_100000, cs$res$estimates$delta_NB * K)
   de <- as.data.frame(cs$e, per = K)
@@ -52,7 +53,7 @@ test_that("print() and summary(): scaled values and the scale in the header", {
   expect_equal(s$table$NB_model, (summary(cs$res)$table$NB_model) * K)
   expect_equal(s$table$Se, summary(cs$res)$table$Se)          # no unit
   expect_match(s$header, ", per 100,000 patients$")
-  expect_match(s$largest, "^Largest delta_NB: Full [0-9,.]+ at ")
+  expect_match(s$lines[2], "^Largest delta_NB: Full [0-9,.]+ at ")
   # EVPI
   se <- summary(cs$e, per = K)
   expect_equal(se$table$EVPI, cs$e$estimates$EVPI * K)
@@ -64,7 +65,7 @@ test_that("print() and summary(): scaled values and the scale in the header", {
   expect_match(out_o[1], ", per 1,000 patients$")
   so <- summary(cs$o, per = K)
   expect_equal(so$table$EVSI, summary(cs$o)$table$EVSI * K)
-  expect_equal(so$table[["EVSI / EVPI"]], summary(cs$o)$table[["EVSI / EVPI"]])
+  expect_equal(so$table$EVSI_share, summary(cs$o)$table$EVSI_share)      # no unit
   # default: no scale in the header
   expect_false(grepl(", per [0-9]", capture.output(print(cs$e))[1]))
 })
@@ -84,7 +85,7 @@ test_that("plot(): scaled values, and the scale in the y-axis labels", {
   K <- 1e5
   ylab <- function(p) p$labels$y
   p <- plot(cs$res, per = K)
-  expect_equal(ylab(p), "Net Benefit (net true positives per 100,000 patients)")
+  expect_equal(ylab(p), "Net benefit (net true positives per 100,000 patients)")
   b <- ggplot2::ggplot_build(p)$plot$data
   b1 <- ggplot2::ggplot_build(plot(cs$res))$plot$data
   expect_equal(b$value, b1$value * K)
@@ -95,11 +96,11 @@ test_that("plot(): scaled values, and the scale in the y-axis labels", {
   expect_equal(ylab(plot(cs$e, type = "relative", per = K)), "Relative EVPI")
   expect_equal(ylab(plot(cs$e, type = "p_best", per = K)), "P(best)")
   # default: the usual labels
-  expect_equal(ylab(plot(cs$res)), "Net Benefit (net true positives per patient)")
+  expect_equal(ylab(plot(cs$res)), "Net benefit (net true positives per patient)")
   expect_equal(ylab(plot(cs$e)), "EVPI (net true positives per patient)")
   skip_if_not_installed("patchwork")
   pp <- plot(cs$res, evpi = cs$e, evsi = cs$o, per = K)
-  expect_equal(ylab(pp[[1]]), "Net Benefit (net true positives per 100,000 patients)")
+  expect_equal(ylab(pp[[1]]), "Net benefit (net true positives per 100,000 patients)")
   expect_equal(ylab(pp[[2]]), "EVPI / EVSI (net true positives per 100,000 patients)")
   bb <- ggplot2::ggplot_build(pp[[2]])$plot$data
   expect_equal(max(bb$value[bb$label == "EVPI"]), max(cs$e$estimates$EVPI) * K)

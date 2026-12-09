@@ -94,4 +94,4 @@ importFrom(ggplot2,
   theme,
   theme_minimal
 )
-useDynLib(voipred.dev, .registration = TRUE)
+useDynLib(voipred, .registration = TRUE)

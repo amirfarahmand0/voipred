@@ -24,12 +24,14 @@
 here with a name is labelled with its name.}
 
 \item{type}{\code{"evpi"} (default), \code{"relative"} (relative EVPI, with a dashed
-line at 1; infinite values are left out), \code{"p_useful"} (P(useful) of each
+line at 1; it is not drawn where it is not defined or infinite, but the
+threshold axis covers every threshold of the result, as in the plot of
+EVPI, so the two plots can be compared), \code{"p_useful"} (P(useful) of each
 model) or \code{"p_best"} (P(best) of each strategy); the last two for one
 result.}
 
 \item{labels}{Optional names of the curves, one per result, in order
-(\code{type = "p_useful"}: one per model).
+(\code{type = "p_useful"} and \code{"p_best"}: one per model).
 Default: \code{"EVPI"} for one result, the argument names (or \code{"EVPI 1"},
 \code{"EVPI 2"}, ...) for several.}
 
@@ -52,7 +54,9 @@ For the plot of EVPI (\code{type = "evpi"}) and of EVSI.}
 
 \item{subgroups}{For a result of \code{\link[=evpi]{evpi()}} of a result of \code{\link[=nb_val]{nb_val()}} with
 \code{subgroup}: \code{TRUE} draws the EVPI (or relative EVPI) of the whole sample
-and of each subgroup together. Default \code{FALSE}: the whole sample.}
+(\code{"All"}) and of each subgroup together; or the names of the ones to
+draw, among \code{"All"} and the subgroups, e.g. \code{c("All", "female")}. Default
+\code{FALSE}: the whole sample. The same argument as in \code{\link[=plot.voipred_evsi]{plot.voipred_evsi()}}.}
 
 \item{smooth}{\code{FALSE} (default): the curves as estimated. \code{TRUE}: curves
 smoothed over the thresholds with LOESS (span 0.25), as recommended by

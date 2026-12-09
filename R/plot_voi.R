@@ -11,11 +11,13 @@
 #' @param ... More results of [evpi()] to draw on the same plot. A result given
 #'   here with a name is labelled with its name.
 #' @param type `"evpi"` (default), `"relative"` (relative EVPI, with a dashed
-#'   line at 1; infinite values are left out), `"p_useful"` (P(useful) of each
+#'   line at 1; it is not drawn where it is not defined or infinite, but the
+#'   threshold axis covers every threshold of the result, as in the plot of
+#'   EVPI, so the two plots can be compared), `"p_useful"` (P(useful) of each
 #'   model) or `"p_best"` (P(best) of each strategy); the last two for one
 #'   result.
 #' @param labels Optional names of the curves, one per result, in order
-#'   (`type = "p_useful"`: one per model).
+#'   (`type = "p_useful"` and `"p_best"`: one per model).
 #'   Default: `"EVPI"` for one result, the argument names (or `"EVPI 1"`,
 #'   `"EVPI 2"`, ...) for several.
 #' @param colors Optional colours of the curves, instead of the defaults:
@@ -41,7 +43,9 @@
 #'   not to smooth.
 #' @param subgroups For a result of [evpi()] of a result of [nb_val()] with
 #'   `subgroup`: `TRUE` draws the EVPI (or relative EVPI) of the whole sample
-#'   and of each subgroup together. Default `FALSE`: the whole sample.
+#'   (`"All"`) and of each subgroup together; or the names of the ones to
+#'   draw, among `"All"` and the subgroups, e.g. `c("All", "female")`. Default
+#'   `FALSE`: the whole sample. The same argument as in [plot.voipred_evsi()].
 #' @param interactive `TRUE` for an interactive plot (needs the plotly
 #'   package). Default `FALSE`.
 #' @return A ggplot object, or a plotly widget with `interactive = TRUE`.
@@ -72,23 +76,19 @@ plot.voipred_evpi <- function(x, ..., type = c("evpi", "relative", "p_useful", "
   check_interactive(interactive)
   per <- check_per(per)
   unit <- check_unit(unit)
-  if (!is.logical(subgroups) || length(subgroups) != 1 || is.na(subgroups))
-    stop("`subgroups` must be TRUE or FALSE.", call. = FALSE)
-  if (subgroups) {
-    # EVPI (or relative EVPI) of the whole sample and of each subgroup
-    if (is.null(x$subgroups))
-      stop("`subgroups = TRUE` needs a result of evpi() for a result of nb_val() with ",
-           "`subgroup`.", call. = FALSE)
+  groups <- subgroup_choice(subgroups, x, "evpi()")
+  if (!is.null(groups)) {
+    # EVPI (or relative EVPI) of the whole sample ("All") and of the subgroups
     if (length(list(...)) || !is.null(labels))
-      stop("With `subgroups = TRUE`, give one result of evpi(), without `labels`.",
+      stop("With `subgroups`, give one result of evpi(), without `labels`.",
            call. = FALSE)
     if (type %in% c("p_useful", "p_best"))
-      stop("`subgroups = TRUE` is for type = \"evpi\" or \"relative\". For a subgroup's ",
+      stop("`subgroups` is for type = \"evpi\" or \"relative\". For a subgroup's ",
            type, ", plot its result: plot(e$subgroups$results[[\"<subgroup>\"]], type = \"",
            type, "\").", call. = FALSE)
-    parts <- c(list(x), unname(x$subgroups$results))
+    parts <- unname(c(list(All = x), x$subgroups$results)[groups])
     return(do.call(plot.voipred_evpi,
-                   c(parts, list(type = type, labels = c("All", names(x$subgroups$results)),
+                   c(parts, list(type = type, labels = groups,
                                  colors = colors, per = per, unit = unit,
                                  smooth = smooth, interactive = interactive))))
   }
@@ -96,16 +96,12 @@ plot.voipred_evpi <- function(x, ..., type = c("evpi", "relative", "p_useful", "
     # P(useful) or P(best) from the draws of evpi()
     if (length(list(...)))
       stop("plot(type = \"", type, "\") draws one result of evpi().", call. = FALSE)
-    if (type == "p_best" && !is.null(labels))
-      stop("`labels` is not used with type = \"p_best\".", call. = FALSE)
     obj <- x[[type]]
     if (is.null(obj))
       stop("This result of evpi() has no ", type, ": it was made by an older version of ",
            "voipred; run evpi() again.", call. = FALSE)
-    return(if (type == "p_useful")
-             plot(obj, labels = labels, colors = colors, smooth = smooth,
-                  interactive = interactive)
-           else plot(obj, colors = colors, smooth = smooth, interactive = interactive))
+    return(plot(obj, labels = labels, colors = colors, smooth = smooth,
+                interactive = interactive))
   }
   res <- collect_results(x, list(...), labels, "voipred_evpi", "evpi()", "plot()",
                          "`type`, `labels`, `colors`, `per`, `unit`, `subgroups`, `smooth` and `interactive`",
@@ -118,14 +114,34 @@ plot.voipred_evpi <- function(x, ..., type = c("evpi", "relative", "p_useful", "
                           },
                           res, names(res)))
   d$label <- factor(d$label, levels = names(res))
+  # the x axis covers every threshold of the results, also where the relative
+  # EVPI is not defined (and so not drawn), as in the plot of EVPI
   sp <- new_spec(d, stats::setNames(series_colors(length(res)), names(res)),
-                 "Threshold Probability",
+                 "Threshold probability",
                  if (type == "evpi") "EVPI" else "Relative EVPI",
-                 hline = if (type == "relative") 1, fmt = if (type == "evpi") ".5f" else ".3f")
+                 hline = if (type == "relative") 1, fmt = if (type == "evpi") ".5f" else ".3f",
+                 xlim = range(d$x))
   # EVPI per `per` patients; relative EVPI has no unit
   if (type == "evpi")
     sp <- scale_spec(sp, per, "EVPI", units = unit_text(unit))
   render_plot(recolor(list(smooth_spec(sp, span)), colors, names(res), "result"), interactive)
+}
+
+# `subgroups` of the plots of EVPI and EVSI: FALSE (the whole sample; NULL is
+# returned), TRUE (the whole sample, "All", and every subgroup) or the names
+# of the ones to draw, among "All" and the subgroups.
+subgroup_choice <- function(subgroups, x, made_by) {
+  if (is.null(subgroups) || identical(subgroups, FALSE)) return(NULL)
+  lev <- c("All", names(x$subgroups$results))
+  if (is.null(x$subgroups))
+    stop("`subgroups` needs a result of ", made_by, " for a result of nb_val() with ",
+         "`subgroup`.", call. = FALSE)
+  if (identical(subgroups, TRUE)) return(lev)
+  if (!is.character(subgroups) || !length(subgroups) || anyNA(subgroups) ||
+      !all(subgroups %in% lev) || anyDuplicated(subgroups))
+    stop("`subgroups` must be TRUE (the whole sample and every subgroup), FALSE, or ",
+         "one or more of ", paste0("\"", lev, "\"", collapse = ", "), ".", call. = FALSE)
+  subgroups
 }
 
 #' Plot the expected value of sample information
@@ -137,12 +153,24 @@ plot.voipred_evpi <- function(x, ..., type = c("evpi", "relative", "p_useful", "
 #' `plot(<nb_val result>, evsi = )` ([plot.voipred_nb()]).
 #'
 #' @param x A result of [evsi()].
-#' @param ... Not used.
-#' @param thresholds The thresholds to draw, among those of `x`. Default: all
-#'   of them if there are at most 5, otherwise the 4 with the largest EVPI.
-#' @param colors Optional colours of the curves (one per threshold), instead
+#' @param ... Not used: the plot draws one result of [evsi()] (its curves are
+#'   the thresholds), and an unknown argument is an error.
+#' @param thresholds The thresholds to draw, among those of `x`. Default: the
+#'   thresholds where EVPI is above 0 (where it is 0, EVSI is 0 too, a flat
+#'   line; a message names the thresholds left out), all of them if there are
+#'   at most 5, otherwise the 4 with the largest EVPI; with several groups
+#'   (`subgroups`), the one with the largest EVPI.
+#' @param labels Optional names of the curves, one per curve, in order.
+#'   Default: `"Threshold 10%"`, and with `subgroups`,
+#'   `"<subgroup>, Threshold 10%"`.
+#' @param colors Optional colours of the curves, instead
 #'   of the defaults: named by curve label (e.g. `"Threshold 10%"`), or
-#'   unnamed, one per curve in order.
+#'   unnamed, one per curve in order. The default colours are not those of the
+#'   models, Treat All and Treat None, so that a threshold is not mistaken for
+#'   a strategy.
+#' @param smooth As in [plot.voipred_evpi()]: `TRUE` or a LOESS span smooths
+#'   each curve over the future sample sizes (curves with fewer than 6 sizes
+#'   are left as they are). Default `FALSE`.
 #' @param unit The unit of EVPI and EVSI: `"tp"` (default), net true
 #'   positives, the unit of net benefit; or `"fp_avoided"`, net false positives
 #'   avoided, i.e. divided by the threshold odds \eqn{t/(1-t)} (as the gain of a
@@ -153,9 +181,13 @@ plot.voipred_evpi <- function(x, ..., type = c("evpi", "relative", "p_useful", "
 #'   expressed per. Default 1 (per patient); e.g. `per = 100000`, and the y
 #'   axis says "(per 100,000 patients)". The default can be set with
 #'   `options(voipred.per = )`.
-#' @param subgroup For a result of [evsi()] of a result of [nb_val()] with
-#'   `subgroup`: the name of a subgroup, to draw its EVSI (a future study of
-#'   patients of that subgroup). Default `NULL`: the whole sample.
+#' @param subgroups For a result of [evsi()] of a result of [nb_val()] with
+#'   `subgroup`, as in [plot.voipred_evpi()]: the name of a subgroup, to draw
+#'   its EVSI (a future study of patients of that subgroup); several names
+#'   among `"All"` (the whole sample) and the subgroups; or `TRUE`, all of
+#'   them, at one threshold unless `thresholds` is given. Default `FALSE`: the
+#'   whole sample. (This argument was called `subgroup`: the old name still
+#'   works, with a message.)
 #' @param interactive `TRUE` for an interactive plot (needs the plotly
 #'   package). Default `FALSE`.
 #' @return A ggplot object, or a plotly widget with `interactive = TRUE`.
@@ -175,46 +207,68 @@ plot.voipred_evpi <- function(x, ..., type = c("evpi", "relative", "p_useful", "
 #' plot(o)
 #' plot(o, thresholds = 0.05)
 #' @export
-plot.voipred_evsi <- function(x, ..., thresholds = NULL, colors = NULL,
+plot.voipred_evsi <- function(x, ..., thresholds = NULL, labels = NULL, colors = NULL,
                               per = getOption("voipred.per", 1), unit = c("tp", "fp_avoided"),
-                              subgroup = NULL, interactive = FALSE) {
+                              subgroups = FALSE, smooth = FALSE, interactive = FALSE) {
+  span <- check_smooth(smooth)
   check_interactive(interactive)
   per <- check_per(per)
   unit <- check_unit(unit)
-  check_no_dots(list(...), "plot()",
-                "`thresholds`, `colors`, `per`, `unit`, `subgroup` and `interactive`")
-  if (!is.null(subgroup)) {
-    # the EVSI of one subgroup (a future study of patients of that subgroup)
-    if (is.null(x$subgroups))
-      stop("`subgroup` needs a result of evsi() for a result of nb_val() with `subgroup`.",
-           call. = FALSE)
-    lev <- names(x$subgroups$results)
-    if (!is.character(subgroup) || length(subgroup) != 1 || !subgroup %in% lev)
-      stop("`subgroup` must be one of ", paste0("\"", lev, "\"", collapse = ", "), ".",
-           call. = FALSE)
-    x <- x$subgroups$results[[subgroup]]
+  dots <- list(...)
+  if ("subgroup" %in% names(dots)) {
+    # the name this argument had before
+    message("`subgroup` is now `subgroups`, as in the plot of EVPI: use subgroups = \"",
+            dots$subgroup, "\".")
+    if (identical(subgroups, FALSE)) subgroups <- dots$subgroup
+    dots$subgroup <- NULL
   }
-  o <- fp_units(x$estimates, c("EVSI", "EVPI"), unit)
-  zs <- pick_thresholds(x, thresholds, n_default = 4, max_all = 5)
-  lev <- paste0(if (!is.null(subgroup)) paste0(subgroup, ", "), "Threshold ",
-                format(100 * zs, trim = TRUE), "%")
-  ns <- sort(unique(o$future_n))
-  d <- do.call(rbind, lapply(seq_along(zs), function(i) {
-    e <- o[near(o$threshold, zs[i]), ]
-    e <- e[order(e$future_n), ]
-    curve_data(c(0, e$future_n), lev[i], c(0, e$EVSI))
-  }))
-  ref <- do.call(rbind, lapply(seq_along(zs), function(i) {
-    evpi <- o$EVPI[near(o$threshold, zs[i])][1]
-    curve_data(c(0, max(ns)), lev[i], rep(evpi, 2))
-  }))
+  if (length(dots) && all(vapply(dots, inherits, logical(1), "voipred_evsi")))
+    stop("plot() draws one result of evsi() (its curves are the thresholds). To compare ",
+         "results, plot each of them, or use as.data.frame().", call. = FALSE)
+  check_no_dots(dots, "plot()", paste("`thresholds`, `labels`, `colors`, `per`, `unit`,",
+                                      "`subgroups`, `smooth` and `interactive`"))
+  groups <- subgroup_choice(subgroups, x, "evsi()")
+  # the results to draw: the whole sample, or the chosen ones among it ("All")
+  # and the subgroups (a future study of patients of that subgroup)
+  parts <- if (is.null(groups)) list(x) else c(list(All = x), x$subgroups$results)[groups]
+  # the thresholds: those asked for; otherwise those where EVPI is above 0
+  # (elsewhere EVSI is 0, a flat line), at most 4 (one with several groups)
+  zs <- pick_thresholds(if (length(parts) == 1) parts[[1]] else x, thresholds,
+                        n_default = if (length(parts) > 1) 1 else 4,
+                        max_all = if (length(parts) > 1) 1 else 5)
+  curves <- refs <- list()
+  lev <- character()
+  ns <- sort(unique(x$estimates$future_n))
+  for (g in seq_along(parts)) {
+    o <- fp_units(parts[[g]]$estimates, c("EVSI", "EVPI"), unit)
+    for (z in zs) {
+      l <- paste0(if (!is.null(groups)) paste0(groups[g], ", "), "Threshold ",
+                  format(100 * z, trim = TRUE), "%")
+      e <- o[near(o$threshold, z), ]
+      e <- e[order(e$future_n), ]
+      lev <- c(lev, l)
+      curves[[length(curves) + 1]] <- curve_data(c(0, e$future_n), l, c(0, e$EVSI))
+      refs[[length(refs) + 1]] <- curve_data(c(0, max(ns)), l, rep(e$EVPI[1], 2))
+    }
+  }
+  if (!is.null(labels)) {
+    if (!is.character(labels) || length(labels) != length(lev) || anyNA(labels))
+      labels_error(length(lev), "curve")
+    if (anyDuplicated(labels))
+      stop("Two curves have the same label (\"", labels[anyDuplicated(labels)], "\"); give ",
+           "each a different one with `labels`.", call. = FALSE)
+    for (i in seq_along(lev)) curves[[i]]$label <- refs[[i]]$label <- labels[i]
+    lev <- labels
+  }
+  d <- do.call(rbind, curves)
+  ref <- do.call(rbind, refs)
   d$label <- factor(d$label, levels = lev)
   ref$label <- factor(ref$label, levels = lev)
   sp <- new_spec(d, stats::setNames(series_colors(length(lev)), lev),
                  "Future sample size", "EVSI", ref = ref, percent = FALSE, fmt = ".5f")
-  sp <- scale_spec(sp, per, "EVSI", units = unit_text(unit))
+  sp <- scale_spec(smooth_spec(sp, span), per, "EVSI", units = unit_text(unit))
   sp$line_legend <- c("EVSI", "EVPI")                 # solid and dashed
-  render_plot(recolor(list(sp), colors, lev, "threshold"), interactive)
+  render_plot(recolor(list(sp), colors, lev, "curve"), interactive)
 }
 
 #' Plot the probability that a model is useful
@@ -303,7 +357,7 @@ plot.voipred_p_useful <- function(x, ..., labels = NULL, colors = NULL, smooth =
   d$label <- factor(d$label, levels = lev)
   # the models keep the colours they have in the decision curve
   cols <- default_hues(length(lev) + 2)[-(1:2)]
-  sp <- new_spec(d, stats::setNames(cols, lev), "Threshold Probability", "P(useful)",
+  sp <- new_spec(d, stats::setNames(cols, lev), "Threshold probability", "P(useful)",
                  ylim = c(0, 1), fmt = ".3f")
   render_plot(recolor(list(smooth_spec(sp, span)), colors, lev, "curve"), interactive)
 }
@@ -312,11 +366,14 @@ plot.voipred_p_useful <- function(x, ..., labels = NULL, colors = NULL, smooth =
 #'
 #' The plot of P(best), `e$p_best` for a result `e` of [evpi()] (also drawn by
 #' `plot(e, type = "p_best")`): P(best) against the threshold, one curve per
-#' strategy (each model, treat all and treat none), in the colours of
+#' strategy (each model, then Treat All and Treat None), in the colours of
 #' [plot.voipred_nb()].
 #'
 #' @param x The P(best) of a result of [evpi()], `e$p_best`.
-#' @param ... Not used.
+#' @param ... Not used: the plot draws one result (its curves are the
+#'   strategies), and an unknown argument is an error.
+#' @param labels Optional names of the models, one per model, in order.
+#'   Default: the models' labels. Treat All and Treat None keep their names.
 #' @param colors Optional colours of the curves, instead of the defaults:
 #'   named by strategy, e.g. `c(Full = "darkred", "Treat All" = "grey50")`, or
 #'   unnamed, one per model in order (Treat All and Treat None keep theirs).
@@ -345,36 +402,67 @@ plot.voipred_p_useful <- function(x, ..., labels = NULL, colors = NULL, smooth =
 #' e <- evpi(res, n_sim = 500)
 #' plot(e$p_best)                  # the same as plot(e, type = "p_best")
 #' @export
-plot.voipred_p_best <- function(x, ..., colors = NULL, smooth = FALSE, interactive = FALSE) {
+plot.voipred_p_best <- function(x, ..., labels = NULL, colors = NULL, smooth = FALSE,
+                                interactive = FALSE) {
   span <- check_smooth(smooth)
   check_interactive(interactive)
-  check_no_dots(list(...), "plot()", "`colors`, `smooth` and `interactive`")
+  dots <- list(...)
+  if (length(dots) && all(vapply(dots, inherits, logical(1), "voipred_p_best")))
+    stop("plot() draws one P(best) result (its curves are the strategies). To compare ",
+         "results, plot each of them, or use as.data.frame().", call. = FALSE)
+  check_no_dots(dots, "plot()", "`labels`, `colors`, `smooth` and `interactive`")
   e <- x$estimates
-  lev <- c("Treat All", "Treat None", x$models)
+  models <- x$models
+  if (!is.null(labels)) {
+    if (!is.character(labels) || length(labels) != length(models) || anyNA(labels))
+      labels_error(length(models), "model")
+    if (anyDuplicated(labels) || any(labels %in% c("Treat All", "Treat None")))
+      stop("`labels` must be different names, and not \"Treat All\" or \"Treat None\".",
+           call. = FALSE)
+    i <- match(e$strategy, models)
+    e$strategy[!is.na(i)] <- labels[i[!is.na(i)]]
+    models <- labels
+  }
+  # the models first, then the default strategies, in their colours of the
+  # decision curve
+  lev <- c(models, "Treat All", "Treat None")
   d <- curve_data(e$threshold, e$strategy, e$p_best)
   d$label <- factor(d$label, levels = lev)
-  sp <- new_spec(d, stats::setNames(default_hues(length(lev)), lev),
-                 "Threshold Probability", "P(best)", ylim = c(0, 1), fmt = ".3f")
-  render_plot(recolor(list(smooth_spec(sp, span)), colors, x$models, "model"), interactive)
+  sp <- new_spec(d, stats::setNames(default_hues(length(lev)), c("Treat All", "Treat None", models)),
+                 "Threshold probability", "P(best)", ylim = c(0, 1), fmt = ".3f")
+  render_plot(recolor(list(smooth_spec(sp, span)), colors, models, "model"), interactive)
 }
 
 # ---- internal ----------------------------------------------------------------
 
-series_colors <- function(n) if (n == 1) "#000000" else default_hues(n)
-
 near <- function(a, b) abs(a - b) < 1e-9
 
-check_no_dots <- function(dots, fun, args) {
-  if (length(dots))
-    stop("Unknown argument to ", fun, ". Its arguments are ", args, ".", call. = FALSE)
+# Stop when a method is given arguments it does not have (`allow`: names that
+# other functions pass and that are ignored, e.g. `stringsAsFactors` from
+# data.frame(); `hints`: what to say about some names, named by argument).
+check_no_dots <- function(dots, fun, args, allow = character(), hints = NULL) {
+  nms <- names(dots)
+  if (is.null(nms)) nms <- rep("", length(dots))
+  keep <- !nms %in% allow | !nzchar(nms)
+  dots <- dots[keep]
+  nms <- nms[keep]
+  if (!length(dots)) return(invisible())
+  named <- nms[nzchar(nms)]
+  stop("Unknown argument", if (length(named)) paste0(" `", named[1], "`"), " to ", fun,
+       if (is.null(args)) ": it has no other arguments."
+       else paste0(". Its arguments are ", args, "."),
+       if (length(named) && named[1] %in% names(hints)) paste0(" ", hints[[named[1]]]),
+       call. = FALSE)
 }
 
 labels_error <- function(n, what = "result")
   stop("`labels` must be ", if (n == 1) "one string" else paste(n, "strings"),
        ", one per ", what, ".", call. = FALSE)
 
-# The thresholds of an evsi() result to show: the ones asked for, or by default
-# all (at most `max_all`) or the `n_default` with the largest EVPI.
+# The thresholds of an evsi() result to draw: the ones asked for; by default
+# those where EVPI is above 0 (where it is 0, EVSI is 0 too: a flat line),
+# all of them (at most `max_all`) or the `n_default` with the largest EVPI. A
+# message names the thresholds left out because their EVPI is 0.
 pick_thresholds <- function(x, thresholds, n_default, max_all) {
   o <- x$estimates
   zs <- unique(o$threshold)
@@ -388,9 +476,20 @@ pick_thresholds <- function(x, thresholds, n_default, max_all) {
            "of the result.", call. = FALSE)
     return(zs[vapply(thresholds, function(t) which(near(zs, t))[1], integer(1))])
   }
-  if (length(zs) <= max_all) return(zs)
   evpi <- o$EVPI[match(zs, o$threshold)]
-  top <- order(-ifelse(is.na(evpi), -Inf, evpi))[seq_len(n_default)]
+  pos <- is.finite(evpi) & evpi > 1e-12
+  if (!any(pos)) {
+    message("EVPI is 0 at every threshold, so EVSI is 0 too: the curves are flat.")
+  } else if (!all(pos)) {
+    if (length(zs) <= max_all)
+      message("Not drawn: threshold", if (sum(!pos) > 1) "s", " ",
+              paste0(format(100 * zs[!pos], trim = TRUE), "%", collapse = ", "),
+              ", where EVPI is 0 (so EVSI is 0 too); `thresholds` draws them.")
+    zs <- zs[pos]
+    evpi <- evpi[pos]
+  }
+  if (length(zs) <= max_all) return(zs)
+  top <- order(-ifelse(is.na(evpi), -Inf, evpi))[seq_len(min(n_default, length(zs)))]
   sort(zs[top])
 }
 

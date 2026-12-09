@@ -123,7 +123,23 @@ thresholds (voipred checks this and stops otherwise; see
 \link[=c.voipred_nb]{c()}).
 Thresholds where the net benefit is \code{NA} are left out. Each curve is named
 by its \code{label} (see \code{\link[=nb_val]{nb_val()}}), unless \code{labels} is given; a model has the same
-colour in both types of plot.
+colour in every plot of voipred, and so have Treat All and Treat None. The
+legends list the models first, then Treat All and Treat None, as the
+tables do. With \code{type = "subgroups"}, the curves of a model are shades of
+its colour (the population darkest).
+
+\strong{The plots of voipred share their arguments}: \code{labels}, \code{colors}, \code{per},
+\code{smooth} and \code{interactive} work in the same way in every plot (\code{per} only
+where there is a unit), and so do \code{unit} and \code{subgroups} in the plots of
+EVPI and EVSI. Here the net false positives avoided are a \code{type}
+(\code{"fp_avoided"}), not a \code{unit}: they are the gain over Treat All in false
+positives, a quantity of its own (the column \code{net_FP_avoided}), whereas
+\code{unit = "fp_avoided"} of the EVPI and EVSI plots converts the same EVPI to
+another unit. An argument that a plot does not have is an error. Several
+results can be drawn together where the curves are results or models
+(results of \code{\link[=nb_val]{nb_val()}}, of \code{\link[=evpi]{evpi()}}, and P(useful)); the plots of EVSI and
+P(best) draw one result, their curves being the thresholds and the
+strategies.
 
 The panel below shows EVPI (from \code{evpi}) and EVSI for each future sample
 size (from \code{evsi}) against the threshold; without \code{evpi}, the EVPI of the

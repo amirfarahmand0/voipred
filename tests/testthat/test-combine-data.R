@@ -87,7 +87,7 @@ test_that("survival results on reordered data are refused (Kaplan-Meier)", {
 })
 
 test_that("the fingerprint of the data depends on the order of its rows only", {
-  f <- voipred.dev:::data_fingerprint
+  f <- voipred:::data_fingerprint
   d <- data.frame(a = c(1.5, 2, 3, 4), b = c("x", "y", "x", "z"), c = c(TRUE, NA, FALSE, TRUE),
                   f = factor(c("u", "v", "v", "u")))
   expect_named(f(d), c("a", "b", "c", "f"))

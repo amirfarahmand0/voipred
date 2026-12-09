@@ -25,7 +25,23 @@
 #' [c()][c.voipred_nb]).
 #' Thresholds where the net benefit is `NA` are left out. Each curve is named
 #' by its `label` (see [nb_val()]), unless `labels` is given; a model has the same
-#' colour in both types of plot.
+#' colour in every plot of voipred, and so have Treat All and Treat None. The
+#' legends list the models first, then Treat All and Treat None, as the
+#' tables do. With `type = "subgroups"`, the curves of a model are shades of
+#' its colour (the population darkest).
+#'
+#' **The plots of voipred share their arguments**: `labels`, `colors`, `per`,
+#' `smooth` and `interactive` work in the same way in every plot (`per` only
+#' where there is a unit), and so do `unit` and `subgroups` in the plots of
+#' EVPI and EVSI. Here the net false positives avoided are a `type`
+#' (`"fp_avoided"`), not a `unit`: they are the gain over Treat All in false
+#' positives, a quantity of its own (the column `net_FP_avoided`), whereas
+#' `unit = "fp_avoided"` of the EVPI and EVSI plots converts the same EVPI to
+#' another unit. An argument that a plot does not have is an error. Several
+#' results can be drawn together where the curves are results or models
+#' (results of [nb_val()], of [evpi()], and P(useful)); the plots of EVSI and
+#' P(best) draw one result, their curves being the thresholds and the
+#' strategies.
 #'
 #' The panel below shows EVPI (from `evpi`) and EVSI for each future sample
 #' size (from `evsi`) against the threshold; without `evpi`, the EVPI of the
@@ -140,6 +156,10 @@ plot.voipred_nb <- function(x, ..., type = c("nb", "delta", "fp_avoided", "subgr
   per <- check_per(per)
   if (!is.logical(bands) || length(bands) != 1 || is.na(bands))
     stop("`bands` must be TRUE or FALSE.", call. = FALSE)
+  if ("unit" %in% names(list(...)))
+    stop("plot() of a result of nb_val() has no `unit`: type = \"fp_avoided\" draws the ",
+         "net false positives avoided (against Treat All). `unit` is for the plots of ",
+         "EVPI and EVSI.", call. = FALSE)
   res <- collect_nb(x, list(...), labels, fun = "plot()",
                     args = paste("`type`, `labels`, `evpi`, `evsi`, `colors`, `per`, `bands`,",
                                  "`threshold`, `model`, `comparator`, `k`, `shares`,",
@@ -164,8 +184,8 @@ plot.voipred_nb <- function(x, ..., type = c("nb", "delta", "fp_avoided", "subgr
   }
   if (bands) check_bands(res)
   specs <- list(scale_spec(smooth_spec(dca_spec(res, type, bands), span), per,
-                           switch(type, nb = "Net Benefit", delta = "\u0394NB",
-                                  fp_avoided = "Net false positives avoided vs treat all"),
+                           switch(type, nb = "Net benefit", delta = "\u0394NB",
+                                  fp_avoided = "Net false positives avoided vs Treat All"),
                            units = if (type != "fp_avoided") "net true positives"))
   if (!is.null(evpi) || !is.null(evsi)) {
     bottom <- smooth_spec(voi_panel_spec(evpi, evsi), span)
@@ -192,7 +212,8 @@ check_bands <- function(res) {
 # with ggplot2 (stacked with patchwork when there are several) or plotly.
 
 new_spec <- function(data, colors, xlab, ylab, ylab_text = ylab, ylim = NULL,
-                     hline = NULL, ref = NULL, percent = TRUE, fmt = ".4f", band = NULL) {
+                     hline = NULL, ref = NULL, percent = TRUE, fmt = ".4f", band = NULL,
+                     xlim = NULL) {
   data <- data[is.finite(data$value), , drop = FALSE]
   if (!is.null(ref)) ref <- ref[is.finite(ref$value), , drop = FALSE]
   if (!is.null(band)) {
@@ -200,7 +221,8 @@ new_spec <- function(data, colors, xlab, ylab, ylab_text = ylab, ylim = NULL,
     band$label <- factor(band$label, levels = levels(data$label))
   }
   list(data = data, colors = colors, xlab = xlab, ylab = ylab, ylab_text = ylab_text,
-       ylim = ylim, hline = hline, ref = ref, percent = percent, fmt = fmt, band = band)
+       ylim = ylim, hline = hline, ref = ref, percent = percent, fmt = fmt, band = band,
+       xlim = xlim)
 }
 
 dca_spec <- function(x, type, bands = TRUE) {
@@ -232,23 +254,25 @@ dca_spec <- function(x, type, bands = TRUE) {
                                       fp_avoided = d$net_FP_avoided))
   }))
   if (type == "nb") {
-    d <- rbind(curve_data(z, "Treat All", nb_all(x)),
-               curve_data(z, "Treat None", rep(0, length(z))),
-               models)
-    d$label <- factor(d$label, levels = c("Treat All", "Treat None", lab))
+    # the models first, then the default strategies, as in every table
+    d <- rbind(models,
+               curve_data(z, "Treat All", nb_all(x)),
+               curve_data(z, "Treat None", rep(0, length(z))))
+    d$label <- factor(d$label, levels = c(lab, "Treat All", "Treat None"))
     prev <- x$outcome$prevalence
-    new_spec(d, stats::setNames(cols, levels(d$label)), "Threshold Probability",
-             "Net Benefit", ylim = c(-0.1 * prev, prev), band = band)
+    new_spec(d, stats::setNames(cols, c("Treat All", "Treat None", lab)),
+             "Threshold probability", "Net benefit", ylim = c(-0.1 * prev, prev),
+             band = band)
   } else if (type == "fp_avoided") {
     # net false positives avoided, against treat all (the line at 0)
     d <- models
     d$label <- factor(d$label, levels = lab)
-    new_spec(d, stats::setNames(cols[-(1:2)], lab), "Threshold Probability",
-             "Net false positives avoided (against treat all)", hline = 0, band = band)
+    new_spec(d, stats::setNames(cols[-(1:2)], lab), "Threshold probability",
+             "Net false positives avoided (against Treat All)", hline = 0, band = band)
   } else {
     d <- models
     d$label <- factor(d$label, levels = lab)
-    new_spec(d, stats::setNames(cols[-(1:2)], lab), "Threshold Probability",
+    new_spec(d, stats::setNames(cols[-(1:2)], lab), "Threshold probability",
              quote(Delta * NB ~ "(" * NB[model] - "max(" * NB[treat ~ all] * "," ~
                      NB[treat ~ none] * "))"),
              ylab_text = "&#916;NB (NB<sub>model</sub> &#8722; max(NB<sub>treat all</sub>, NB<sub>treat none</sub>))",
@@ -305,7 +329,7 @@ voi_panel_spec <- function(evpi, evsi) {
   d$label <- factor(d$label, levels = lev)
   ylab <- if (is.null(evsi)) "EVPI" else "EVPI / EVSI"
   new_spec(d, stats::setNames(c("#000000", default_hues(length(lev) - 1)), lev),
-           "Threshold Probability", ylab, ylab_text = ylab, fmt = ".5f")
+           "Threshold probability", ylab, ylab_text = ylab, fmt = ".5f")
 }
 
 # `smooth` of the plots: FALSE (default), TRUE (LOESS with span 0.25) or the
@@ -379,6 +403,7 @@ render_plot <- function(specs, interactive, heights = NULL) {
 
 render_gg <- function(sp, xlim = NULL) {
   st <- plot_style
+  if (is.null(xlim)) xlim <- sp$xlim            # e.g. every threshold of the result
   p <- ggplot(sp$data, aes(x = .data$x, y = .data$value, color = .data$label))
   if (!is.null(sp$hline))
     p <- p + geom_hline(yintercept = sp$hline, linetype = "dashed", colour = st$ref,
@@ -449,6 +474,7 @@ render_plotly <- function(specs, heights = NULL) {
                    font = list(size = st$font_size, color = st$text),
                    paper_bgcolor = "white", plot_bgcolor = "white",
                    xaxis = list(title = sp1$xlab, tickformat = if (sp1$percent) ".0%" else "~g",
+                                range = if (!is.null(sp1$xlim)) as.list(sp1$xlim),
                                 gridcolor = st$grid, zeroline = FALSE,
                                 showspikes = TRUE, spikemode = "across", spikedash = "dot",
                                 spikecolor = "#888888", spikethickness = 1)),
@@ -569,7 +595,9 @@ plot_colors <- function(cols, colors, ordered, what = "model") {
   unknown <- setdiff(nms, names(cols))
   if (length(unknown))
     stop("`colors` names \"", unknown[1], "\", which is not a curve of this plot: ",
-         paste0("\"", names(cols), "\"", collapse = ", "), ".", call. = FALSE)
+         paste0("\"", c(setdiff(names(cols), c("Treat All", "Treat None")),
+                        intersect(c("Treat All", "Treat None"), names(cols))),
+                "\"", collapse = ", "), ".", call. = FALSE)
   cols[nms] <- unname(colors)
   cols
 }
@@ -581,6 +609,22 @@ curve_data <- function(x, label, value)
 
 default_hues <- function(n)
   grDevices::hcl(h = seq(15, 375, length.out = n + 1), l = 65, c = 100)[seq_len(n)]
+
+# `n` shades (dark to light) of the colour that model `m` of `M` has in the
+# decision curve: for the curves of one model (its subgroups).
+model_shades <- function(m, M, n) {
+  h <- seq(15, 375, length.out = M + 3)[m + 2]
+  if (n == 1) return(grDevices::hcl(h = h, l = 65, c = 100))
+  grDevices::hcl(h = h, l = seq(35, 85, length.out = n), c = seq(100, 60, length.out = n))
+}
+
+# Colours of curves that are not strategies (thresholds, results, subgroups
+# of a value-of-information plot): black for one, otherwise a palette other
+# than the one of the models, Treat All and Treat None, so that a colour
+# never suggests a strategy.
+series_colors <- function(n)
+  if (n == 1) "#000000" else
+    grDevices::colorRampPalette(c("#440154", "#3B528B", "#21908C", "#5DC863"))(n)
 
 # Axis numbers written out (0.0006, not 6e-04), as plotly's "~g" format does.
 plain_label <- function(x)

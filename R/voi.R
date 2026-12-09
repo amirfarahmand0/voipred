@@ -84,10 +84,27 @@
 #' The predicted risks are kept fixed in every draw. The expected net benefits
 #' are the means of the draws.
 #'
+#' @section Subgroups:
+#' For a result of [nb_val()] with `subgroup`, EVPI (with P(useful) and
+#' P(best)) and EVSI are also computed within each subgroup, each from its own
+#' patients and its own draws (for EVSI, a future study of patients of that
+#' subgroup), to inform further validation in specific subgroups. The result
+#' then has `subgroups`, a list with `variable` (the name of the subgroup
+#' variable) and `results` (a complete result for each subgroup, named by
+#' subgroup, on which every method works, e.g.
+#' `plot(e$subgroups$results[["female"]], type = "p_best")`). `summary()`
+#' reports each subgroup, `as.data.frame()` has all of them in one table
+#' (columns `subgroup`, `"All"` for the whole sample, and `n`), and
+#' `plot(subgroups = TRUE)` draws them together. With cIPCW, the censoring
+#' model is refitted on the whole sample in every draw, as for the subgroups'
+#' estimates.
+#'
 #' @param x A result of [nb_val()], for one model or several.
 #' @param ... More results of [nb_val()], for other models evaluated on the same
-#'   data, outcome, thresholds and prior (and horizon, cause and censoring),
-#'   combined as by [c()][c.voipred_nb]. A result with one model given here
+#'   data (the same patients in the same order), outcome, thresholds and prior
+#'   (and horizon, cause and censoring),
+#'   combined as by [c()][c.voipred_nb] (results from different data are
+#'   refused). A result with one model given here
 #'   with a name is labelled with its name.
 #' @param n_sim Number of draws. Default 1000.
 #' @param labels Optional names of the models, one per model, in order;
@@ -102,9 +119,16 @@
 #'   * `p_best`: P(best), an object of class `voipred_p_best` whose
 #'     `estimates` (and `as.data.frame()`) have one row per threshold and
 #'     strategy and columns `threshold`, `strategy` and `p_best`;
-#'   * `ENB`: the expected net benefit of each strategy at each threshold;
+#'   * `ENB`: the expected net benefit of each strategy at each threshold, a
+#'     data frame with one row per threshold and strategy and columns
+#'     `threshold`, `strategy` and `ENB` (the layout of `p_best`; also
+#'     `as.data.frame(e, what = "ENB")`);
 #'   * `models`, `outcome`, `censoring`, `prior`, `draws` (`"posterior"` or
-#'     `"Bayesian bootstrap"`), `n_sim` and `call`.
+#'     `"Bayesian bootstrap"`), `n_sim`, `n` (the number of patients; with case
+#'     weights, their sum), `case_weights` (whether the result of [nb_val()] had
+#'     case weights) and `call`;
+#'   * `subgroups` (for a result of [nb_val()] with `subgroup`): see
+#'     "Subgroups".
 #'
 #'   The result and its parts have `print()`, `summary()`, `plot()` and
 #'   `as.data.frame()` methods ([summary.voipred_voi()],
@@ -207,7 +231,9 @@ voi_result <- function(estimates, d, res, call, cls, ...) {
               list(models = d$models, outcome = r1$outcome, prior = r1$prior,
                    censoring = if (!is.null(r1) && r1$outcome$type != "binary")
                      censoring_text(r1),
-                   case_weights = !is.null(r1$weights), draws = d$draws, n_sim = d$n_sim)),
+                   case_weights = !is.null(r1$weights), draws = d$draws, n_sim = d$n_sim,
+                   # the number of patients (with case weights, their sum)
+                   n = if (is.null(r1$weights)) r1$outcome$n else sum(r1$weights))),
             class = cls)
 }
 
@@ -223,7 +249,10 @@ evpi_from_draws <- function(d, res = NULL, call = NULL) {
   est <- data.frame(threshold = d$thresholds, ENB_current = current,
                     ENB_perfect = perfect, EVPI = perfect - current,
                     rEVPI = relative_evpi(perfect, current, default))
-  ENB <- data.frame(threshold = d$thresholds, enb, check.names = FALSE)
+  # the expected net benefit of every strategy, one row per threshold and
+  # strategy (as the table of P(best))
+  ENB <- data.frame(threshold = rep(d$thresholds, times = ncol(enb)),
+                    strategy = rep(d$strategies, each = nrow(enb)), ENB = as.vector(enb))
   out <- voi_result(est, d, res, call, "voipred_evpi", ENB = ENB)
   # from the same draws
   out$p_useful <- p_useful_from_draws(d, res, call)
@@ -296,13 +325,15 @@ p_best_from_draws <- function(d, res = NULL, call = NULL) {
 #' error; more draws make it smaller): read such values as 0.
 #'
 #' @inheritSection evpi Uncertainty
+#' @inheritSection evpi Subgroups
 #' @inheritParams evpi
 #' @param future_n Sizes of the future validation sample: one or more
 #'   positive integers.
 #' @return An object of class `voipred_evsi`, a list with `estimates` (a data
 #'   frame with columns `threshold`, `future_n`, `EVSI` and `EVPI`, one row per
 #'   threshold and future sample size), `future_n`, `models`, `outcome`,
-#'   `censoring`, `prior`, `draws`, `n_sim` and `call`. It has `print()`, `summary()`,
+#'   `censoring`, `prior`, `draws`, `n_sim`, `n`, `case_weights`, `call` and,
+#'   with subgroups, `subgroups` (see "Subgroups"). It has `print()`, `summary()`,
 #'   `plot()` and `as.data.frame()` methods; EVSI can also be drawn under the
 #'   decision curve with `plot(<nb_val result>, evsi = )`.
 #' @references Sadatsafavi M, et al. Expected value of sample information

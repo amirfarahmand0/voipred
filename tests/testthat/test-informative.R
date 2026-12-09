@@ -167,7 +167,7 @@ test_that("the prior shapes are kept in the result; prior_shapes() is internal",
   s$val$p <- 0.3
   s$val$p[1:10] <- 0.5
   expect_null(nb_val(s$val, "p", surv_outcome, horizon = 5, thresholds = 0.2)$prior_shapes)
-  expect_false("prior_shapes" %in% getNamespaceExports("voipred.dev"))
+  expect_false("prior_shapes" %in% getNamespaceExports("voipred"))
 })
 
 test_that("the EVSI output states the information before and after the future study", {
@@ -179,7 +179,7 @@ test_that("the EVSI output states the information before and after the future st
   set.seed(1)
   o <- evsi(nb_val(v, "p", "day30", thresholds = z), future_n = c(500, 2000), n_sim = 50)
   out <- capture.output(print(o))
-  expect_match(out[1], "^EVSI: p, Treat All, Treat None; binary, n = 400, 50 posterior draws$")
+  expect_match(out[1], "^EVSI: p, Treat All, Treat None; binary, n = 400, [0-9]+ events \\([0-9.]+%\\), 50 posterior draws$")
   expect_equal(out[2], paste0("Before the future study (as for EVPI): prior improper Beta(0, 0), ",
                               "updated with the validation data (n = 400)"))
   expect_match(out[3], paste0("^Future study: 500 or 2,000 more patients, drawn from that ",
@@ -202,5 +202,5 @@ test_that("the EVSI output states the information before and after the future st
   # EVPI keeps its one-line header
   set.seed(3)
   e <- evpi(nb_val(v, "p", "day30", thresholds = z), n_sim = 50)
-  expect_match(capture.output(print(e))[1], "^EVPI: p, Treat All, Treat None; binary, n = 400, prior improper Beta\\(0, 0\\), 50 posterior draws$")
+  expect_match(capture.output(print(e))[1], "^EVPI: p, Treat All, Treat None; binary, n = 400, [0-9]+ events \\([0-9.]+%\\), prior improper Beta\\(0, 0\\), 50 posterior draws$")
 })

@@ -154,8 +154,8 @@ comparator_text <- function(x, comparator, long = FALSE) {
   z <- nb_thresholds(x)
   o <- order(z)
   at <- comparator_at(x, comparator)[o]
-  parts <- c(if (any(at == "Treat All")) paste("treat all at", segments_of(z[o], at == "Treat All")),
-             if (any(at == "Treat None")) paste("treat none at", segments_of(z[o], at == "Treat None")))
+  parts <- c(if (any(at == "Treat All")) paste("Treat All at", segments_of(z[o], at == "Treat All")),
+             if (any(at == "Treat None")) paste("Treat None at", segments_of(z[o], at == "Treat None")))
   paste0("the best default strategy of the whole sample at each threshold (",
          paste(parts, collapse = ", "), ")")
 }
@@ -451,10 +451,15 @@ print.voipred_k_value <- function(x, ...) {
 subgroup_curve_spec <- function(x, comparator, shares, bands = FALSE) {
   chk <- subgroup_check(x, comparator = comparator, shares = shares)
   tab <- chk$table
-  several <- length(unique(tab$model)) > 1
+  models <- unique(tab$model)
+  several <- length(models) > 1
   curves <- band <- list()
-  for (m in unique(tab$model)) {
+  cols <- character()
+  for (m in models) {
     t <- tab[tab$model == m, ]
+    # the model's own colour, in shades: the population darkest, then the subgroups
+    cols <- c(cols, model_shades(match(m, x$models), length(x$models),
+                                 length(chk$levels) + 1)[c(seq_along(chk$levels) + 1, 1)])
     for (lev in c(chk$levels, "population")) {
       col <- paste0("diff_NB_", lev)
       lab <- if (lev == "population") "Population" else lev
@@ -471,7 +476,7 @@ subgroup_curve_spec <- function(x, comparator, shares, bands = FALSE) {
   d$label <- factor(d$label, levels = unique(d$label))
   lev <- levels(d$label)
   ctext <- comparator_text(x, chk$comparator)
-  sp <- new_spec(d, stats::setNames(default_hues(length(lev)), lev), "Threshold Probability",
+  sp <- new_spec(d, stats::setNames(cols, lev), "Threshold probability",
                  paste0("Difference in NB against ", ctext), hline = 0,
                  band = if (length(band)) do.call(rbind, band))
   sp$comparator <- chk$comparator
@@ -547,5 +552,5 @@ subgroup_region_plot <- function(x, threshold, model, comparator, k, shares) {
                   if (isTRUE(t$consistent[j])) "outside it" else "inside it")
            else if (!is.na(K)) "Opposite signs; give k to draw the inconsistency region"
            else "Same signs: no inconsistency is possible") +
-    theme_minimal() + theme(legend.position = "bottom")
+    theme_minimal() + theme(legend.position = "right")
 }

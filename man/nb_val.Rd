@@ -277,7 +277,9 @@ up to time \eqn{t} given \eqn{X}, each patient gets a weight
 \eqn{w_i = 1/\hat G(\tilde T_i- \mid X_i)} if an event is observed by the
 horizon (\eqn{\tilde T_i \le \tau}), \eqn{w_i = 1/\hat G(\tau \mid X_i)} if
 the patient is event-free at the horizon (\eqn{\tilde T_i > \tau}), and
-\eqn{w_i = 0} if censored before the horizon. \eqn{\hat\rho} is the weighted
+\eqn{w_i = 0} if censored at or before the horizon (a patient censored
+exactly at the horizon was not seen event-free after it, so counts as
+censored). \eqn{\hat\rho} is the weighted
 share of patients with the event by the horizon, and \eqn{\widehat{Se}} and
 \eqn{\widehat{Sp}} are the weighted proportions treated among those with
 and without it; they are plugged into the formula above.

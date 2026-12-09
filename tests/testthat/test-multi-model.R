@@ -227,9 +227,9 @@ test_that("c() combines results, and plot() and the VoI functions combine theirs
   expect_equal(e1$estimates, e2$estimates)
   expect_equal(e1$models, c("Full", "Age"))
   set.seed(1); e3 <- evpi(ref, n_sim = 200, labels = c("x", "y"))
-  expect_equal(colnames(e3$ENB)[2:3], c("x", "y"))
-  expect_equal(levels(plot(ref)$data$label), c("Treat All", "Treat None", "Full", "Age"))
-  expect_equal(levels(plot(a, Age = b)$data$label), c("Treat All", "Treat None", "Full", "Age"))
+  expect_equal(unique(e3$ENB$strategy)[1:2], c("x", "y"))
+  expect_equal(levels(plot(ref)$data$label), c("Full", "Age", "Treat All", "Treat None"))
+  expect_equal(levels(plot(a, Age = b)$data$label), c("Full", "Age", "Treat All", "Treat None"))
   expect_equal(levels(plot(ref, type = "delta", labels = c("x", "y"))$data$label),
                c("x", "y"))
   expect_error(plot(ref, labels = "x"), "2 strings, one per model")
@@ -251,7 +251,7 @@ test_that("evpi() computes P(useful) and P(best) from the same draws", {
   expect_equal(e$estimates, evpi_from_draws(d, res)$estimates)
   expect_equal(unique(pu$estimates$model), c("Full", "Age"))
   # there are no separate p_useful() and p_best() functions
-  expect_false(any(c("p_useful", "p_best") %in% getNamespaceExports("voipred.dev")))
+  expect_false(any(c("p_useful", "p_best") %in% getNamespaceExports("voipred")))
   # summary() of EVPI shows EVPI only, as as.data.frame(); P(useful) and P(best)
   # have their own summary()
   s <- summary(e)
@@ -262,15 +262,16 @@ test_that("evpi() computes P(useful) and P(best) from the same draws", {
   expect_output(print(e), "From the same draws: P\\(useful\\) in \\$p_useful, P\\(best\\) in \\$p_best")
   expect_s3_class(plot(e, type = "p_useful"), "ggplot")
   expect_equal(levels(plot(e, type = "p_best")$data$label),
-               c("Treat All", "Treat None", "Full", "Age"))
+               c("Full", "Age", "Treat All", "Treat None"))
   expect_error(plot(e, e, type = "p_best"), "one result of evpi")
   # P(useful) of several models: plot and summary
   expect_equal(levels(plot(pu)$data$label), c("Full", "Age"))
   expect_equal(levels(plot(pu, labels = c("a", "b"))$data$label), c("a", "b"))
   expect_error(plot(pu, labels = "a"), "one per curve")
-  at <- summary(pu, thresholds = c(0.05, 0.1))$at
+  at <- summary(pu, thresholds = c(0.05, 0.1))$table
   expect_named(at, c("threshold", "model", "p_useful"))
   expect_equal(at$model, c("Full", "Age", "Full", "Age"))
+  expect_length(summary(pu)$lines, 3)                  # a line per model
 })
 
 test_that("several models with survival outcomes, Kaplan-Meier and cIPCW", {

@@ -60,8 +60,8 @@ test_that("EVPI and P(useful) equal predtools::evpi_val() (Sadatsafavi et al. 20
     expect_equal(e$estimates$EVPI, ref[[m]]$EVPIv, tolerance = 1e-12, label = m)
     expect_equal(e$estimates$ENB_current, ref[[m]]$ENB_current, tolerance = 1e-12)
     expect_equal(e$estimates$ENB_perfect, ref[[m]]$ENB_perfect, tolerance = 1e-12)
-    expect_equal(unname(e$ENB[, "Model"]), ref[[m]]$ENB_model, tolerance = 1e-12)
-    expect_equal(unname(e$ENB[, "Treat All"]), ref[[m]]$ENB_all, tolerance = 1e-12)
+    expect_equal(e$ENB$ENB[e$ENB$strategy == "Model"], ref[[m]]$ENB_model, tolerance = 1e-12)
+    expect_equal(e$ENB$ENB[e$ENB$strategy == "Treat All"], ref[[m]]$ENB_all, tolerance = 1e-12)
     # predtools counts a draw where the model ties with a default strategy as
     # useful; voipred does not. Without ties they agree.
     pu <- p_useful_from_draws(d)
@@ -171,7 +171,7 @@ test_that("relative EVPI is Inf when no model is better than the defaults but EV
   dat <- data.frame(y = rbinom(300, 1, 0.3))
   res <- nb_val(dat, fixed_model(runif(300)), "y", thresholds = c(0.25, 0.3, 0.35))
   e <- evpi(res, n_sim = 500)
-  inf <- e$estimates$ENB_current == pmax(e$ENB[, "Treat All"], 0) & e$estimates$EVPI > 0
+  inf <- e$estimates$ENB_current == pmax(e$ENB$ENB[e$ENB$strategy == "Treat All"], 0) & e$estimates$EVPI > 0
   expect_true(any(inf))
   expect_true(all(is.infinite(e$estimates$rEVPI[inf])))
 })
@@ -267,7 +267,7 @@ test_that("inputs are checked", {
   expect_error(evpi(r, method = "bootstrap"), "Unknown argument `method`")
   expect_error(evsi(r, future_n = 10, method = "asymptotic"), "Unknown argument `method`")
   # the draws are internal: no nb_draws() and no draws as input
-  expect_false("nb_draws" %in% getNamespaceExports("voipred.dev"))
+  expect_false("nb_draws" %in% getNamespaceExports("voipred"))
   set.seed(1)
   expect_error(evpi(draws_t(r, n_sim = 10)), "needs results of nb")
   expect_error(evpi(r, nsim = 10), "Unknown argument `nsim`.*evpi\\(\\)")
@@ -280,7 +280,7 @@ test_that("inputs are checked", {
   expect_error(evpi(r, labels = c("a", "b")), "`labels` must be one string")
   expect_error(evpi(r, lab = "a"), "Unknown argument `lab`")
   # P(useful) and P(best) only come from evpi()
-  expect_false(any(c("p_useful", "p_best") %in% getNamespaceExports("voipred.dev")))
+  expect_false(any(c("p_useful", "p_best") %in% getNamespaceExports("voipred")))
   expect_error(evpi(as.data.frame(r)), "needs results of nb")
 })
 

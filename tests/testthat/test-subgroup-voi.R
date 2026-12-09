@@ -15,8 +15,8 @@ sg_case <- function() {
 
 test_that("the default comparator: the best default strategy at each threshold", {
   cs <- sg_case()
-  a <- voipred.dev:::nb_all(cs$res)
-  chk <- voipred.dev:::subgroup_check(cs$res)
+  a <- voipred:::nb_all(cs$res)
+  chk <- voipred:::subgroup_check(cs$res)
   expect_equal(chk$comparator, "best default")
   expect_equal(chk$comparator_at, ifelse(a > 0, "Treat All", "Treat None"))
   expect_true(all(c("Treat All", "Treat None") %in% chk$comparator_at))
@@ -30,7 +30,7 @@ test_that("the default comparator: the best default strategy at each threshold",
                ifelse(a > 0, ta[["diff_NB_under 65"]], tn[["diff_NB_under 65"]]))
   # summary() says which default is used where
   expect_match(paste(summary(cs$res)$subgroups$lines, collapse = " "),
-               "against the best default strategy of the whole sample at each threshold \\(treat all at 0\\.01-.*, treat none at .*-0\\.30\\)")
+               "against the best default strategy of the whole sample at each threshold \\(Treat All at 0\\.01-.*, Treat None at .*-0\\.30\\)")
   # it does not depend on the other thresholds of the result
   r2 <- nb_val(cs$v, "p", "day30", thresholds = c(0.03, 0.2, 0.25, 0.3), label = "Full",
                subgroup = "age_group")
@@ -57,7 +57,7 @@ test_that("a default comparator that is dominated at some thresholds no longer h
   cs <- sg_case()
   tb <- summary(cs$res)$subgroups$table
   tn <- summary(cs$res, comparator = "Treat None")$subgroups$table
-  a <- voipred.dev:::nb_all(cs$res)
+  a <- voipred:::nb_all(cs$res)
   low <- a > 0
   expect_true(all(tn$signs[low] == "same"))
   d1 <- tb[["diff_NB_under 65"]]
@@ -76,7 +76,7 @@ test_that("as.data.frame() has the same subgroup differences (diff_NB) as summar
     expect_equal(d$diff_NB[d$subgroup == "65 and over"], t[["diff_NB_65 and over"]])
     expect_equal(d$diff_NB[d$subgroup == "All"], t$diff_NB_population)
     expect_equal(d$comparator[d$subgroup == "All"],
-                 voipred.dev:::subgroup_check(cs$res, comparator = comp)$comparator_at)
+                 voipred:::subgroup_check(cs$res, comparator = comp)$comparator_at)
   }
   # delta_NB stays the difference against each group's own best default
   d <- as.data.frame(cs$res)
@@ -244,15 +244,31 @@ test_that("EVPI within each subgroup equals evpi() of the subgroup's result", {
                e$subgroups$results[["under 65"]]$estimates$EVPI[
                  abs(cs$z - 0.05) < 1e-9 | abs(cs$z - 0.1) < 1e-9] * 1000)
   d <- as.data.frame(e)
-  expect_equal(names(d)[1:2], c("threshold", "subgroup"))
+  # `subgroup` and `n` after the threshold, as in as.data.frame() of nb_val()
+  expect_equal(names(d)[1:3], c("threshold", "subgroup", "n"))
+  expect_equal(names(suppressWarnings(as.data.frame(cs$res)))[1:4],
+               c("threshold", "subgroup", "n", "model"))
+  expect_equal(unique(d$n[d$subgroup == "All"]), cs$res$outcome$n)
+  expect_equal(unique(d$n[d$subgroup == "under 65"]),
+               cs$res$subgroups$results[["under 65"]]$outcome$n)
   expect_equal(levels(d$subgroup), c("All", "under 65", "65 and over"))
   expect_equal(nrow(d), 3 * length(cs$z))
-  expect_true("EVPI_fp_avoided" %in% names(as.data.frame(e, unit = "fp_avoided")))
+  # the other tables of evpi(), with the subgroups too
+  expect_equal(names(as.data.frame(e, what = "ENB")),
+               c("threshold", "subgroup", "n", "strategy", "ENB"))
+  expect_equal(names(as.data.frame(e, what = "p_best")),
+               c("threshold", "subgroup", "n", "strategy", "p_best"))
+  expect_true("EVPI_FP_avoided" %in% names(as.data.frame(e, unit = "fp_avoided")))
   # P(useful) and P(best) of each subgroup
   expect_s3_class(e$subgroups$results[["under 65"]]$p_useful, "voipred_p_useful")
   # the plot of the whole sample and the subgroups
   p <- plot(e, subgroups = TRUE)
   expect_equal(levels(p$data$label), c("All", "under 65", "65 and over"))
+  # or some of them, by name
+  expect_equal(levels(plot(e, subgroups = c("All", "65 and over"))$data$label),
+               c("All", "65 and over"))
+  expect_equal(levels(plot(e, subgroups = "under 65")$data$label), "under 65")
+  expect_error(plot(e, subgroups = "nope"), "`subgroups` must be TRUE")
   expect_error(plot(e, subgroups = TRUE, type = "p_best"), "is for type = \"evpi\"")
   expect_error(plot(evpi(nb_val(cs$v, "p", "day30", thresholds = 0.1), n_sim = 20),
                     subgroups = TRUE), "needs a result of evpi\\(\\) for a result of nb_val")
@@ -271,9 +287,19 @@ test_that("EVSI within each subgroup", {
   expect_equal(levels(d$subgroup), c("All", "under 65", "65 and over"))
   expect_equal(nrow(d), 3 * 2 * length(cs$z))
   expect_output(print(o), "# Subgroups \\(age_group\\)")
-  p <- plot(o, subgroup = "65 and over")
+  expect_equal(names(d)[1:4], c("threshold", "subgroup", "n", "future_n"))
+  # the same `subgroups` argument as the plot of EVPI: one subgroup, several, or all
+  p <- suppressMessages(plot(o, subgroups = "65 and over"))
   expect_match(levels(p$data$label)[1], "^65 and over, Threshold")
-  expect_error(plot(o, subgroup = "nope"), "`subgroup` must be one of")
+  pa <- suppressMessages(plot(o, subgroups = TRUE))
+  expect_match(levels(pa$data$label), "^(All|under 65|65 and over), Threshold [0-9.]+%$")
+  expect_length(levels(pa$data$label), 3)              # one threshold, three groups
+  expect_length(levels(suppressMessages(plot(o, subgroups = TRUE,
+                                             thresholds = c(0.05, 0.1)))$data$label), 6)
+  expect_error(plot(o, subgroups = "nope"), "`subgroups` must be TRUE")
+  # the old name of the argument still works, with a message
+  expect_message(p_old <- plot(o, subgroup = "65 and over"), "`subgroup` is now `subgroups`")
+  expect_equal(levels(p_old$data$label), levels(p$data$label))
 })
 
 test_that("cIPCW subgroups: draws refit the censoring model on the whole sample", {
@@ -351,11 +377,11 @@ test_that("the EVSI plot has a legend for its solid (EVSI) and dashed (EVPI) lin
 test_that("the axes give the unit and the scale", {
   cs <- sg_case()
   r <- nb_val(cs$v, "p", "day30", thresholds = cs$z, label = "Full")
-  expect_equal(plot(r)$labels$y, "Net Benefit (net true positives per patient)")
+  expect_equal(plot(r)$labels$y, "Net benefit (net true positives per patient)")
   expect_equal(plot(r, type = "delta", per = 100)$labels$y,
                "ΔNB (net true positives per 100 patients)")
   expect_equal(plot(r, type = "fp_avoided")$labels$y,
-               "Net false positives avoided vs treat all (per patient)")
+               "Net false positives avoided vs Treat All (per patient)")
   expect_match(plot(cs$res, type = "subgroups", per = 1000)$labels$y,
                "\\(net true positives per 1,000 patients\\)$")
 })

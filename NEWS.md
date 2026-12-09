@@ -1,4 +1,4 @@
-# voipred.dev 0.0.2.9000
+# voipred 0.0.2.9000
 
 ## Breaking changes
 

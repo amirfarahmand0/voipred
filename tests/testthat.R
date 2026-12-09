@@ -1,4 +1,4 @@
 library(testthat)
-library(voipred.dev)
+library(voipred)
 
-test_check("voipred.dev")
+test_check("voipred")

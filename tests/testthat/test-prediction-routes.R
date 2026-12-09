@@ -5,7 +5,7 @@
 toy <- function(cls, ...) structure(list(...), class = cls)
 reg_predict <- function(cls, f) registerS3method("predict", cls, f)
 reg_method <- function(cls, f) registerS3method("predict_risk", cls, f,
-                                                envir = asNamespace("voipred.dev"))
+                                                envir = asNamespace("voipred"))
 reg_predictrisk <- function(cls, f) registerS3method("predictRisk", cls, f,
                                                      envir = asNamespace("riskRegression"))
 
@@ -146,7 +146,7 @@ test_that("a new survival model works with predict_function", {
 })
 
 test_that("predict_risk() is internal", {
-  ns <- readLines(system.file("NAMESPACE", package = "voipred.dev"))
+  ns <- readLines(system.file("NAMESPACE", package = "voipred"))
   expect_false(any(grepl("^export\\(predict_risk\\)", ns)))
   expect_true(any(grepl("^S3method\\(predict_risk,coxph\\)", ns)))   # its methods are registered
 })

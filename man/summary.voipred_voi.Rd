@@ -62,6 +62,7 @@
   optional = FALSE,
   per = getOption("voipred.per", 1),
   unit = c("tp", "fp_avoided"),
+  what = c("EVPI", "ENB", "p_useful", "p_best"),
   ...
 )
 
@@ -87,7 +88,7 @@ expected gain in net true positives per 100,000 patients. \code{print()} and
 \code{summary()} show \code{EVPI} (and \code{EVSI}) on that scale, and the header says
 so; \code{as.data.frame()} keeps the per-patient columns and adds the scaled
 ones, named \verb{<column>_per_<per>} (e.g. \code{EVPI_per_100000}). Relative EVPI
-and the probabilities (P(useful), P(best), EVSI / EVPI) have no unit and
+and the probabilities (P(useful), P(best), \code{EVSI_share}) have no unit and
 are never scaled. The result itself is always per patient. The default
 can be set once with \code{options(voipred.per = 100000)}.}
 
@@ -96,49 +97,76 @@ positives, the unit of net benefit; or \code{"fp_avoided"}, net false positives
 avoided, i.e. divided by the threshold odds \eqn{t/(1-t)} (as the gain of a
 model over treat all is converted into net false positives avoided; not
 defined at a threshold of 0). The header (and the y axis) says so;
-\code{as.data.frame(unit = "fp_avoided")} adds the converted columns (\code{EVPI_fp_avoided},
-\code{EVSI_fp_avoided}) to the per-patient ones.}
+\code{as.data.frame(unit = "fp_avoided")} adds the converted columns
+(\code{EVPI_FP_avoided}, \code{EVSI_FP_avoided}, named like \code{net_FP_avoided} of
+\code{\link[=nb_val]{nb_val()}}) to the per-patient ones.}
 
-\item{...}{Not used.}
+\item{...}{Not used: an argument that the method does not have is an error.}
 
 \item{object, x}{A result of \code{\link[=evpi]{evpi()}} or \code{\link[=evsi]{evsi()}}, or the P(useful) or P(best)
 of a result \code{e} of \code{\link[=evpi]{evpi()}} (\code{e$p_useful}, \code{e$p_best}).}
 
-\item{thresholds}{Optional thresholds to show (among those of the result).
-Default: all (the first 10 are printed); for \code{evsi()}, the 3 with the
-largest EVPI; for P(useful), none (only the bands), and with
-\code{thresholds} also P(useful) at each of them.}
+\item{thresholds}{Optional thresholds to show in the table (among those of
+the result). Default: all, of which the first 10 are printed.}
 
 \item{row.names, optional}{Not used (as in \code{\link[=as.data.frame]{as.data.frame()}}).}
+
+\item{what}{For \code{as.data.frame()} of a result of \code{\link[=evpi]{evpi()}}, which table:
+\code{"EVPI"} (default: \code{ENB_current}, \code{ENB_perfect}, \code{EVPI}, \code{rEVPI} at each
+threshold), \code{"ENB"} (the expected net benefit of every strategy, columns
+\code{threshold}, \code{strategy}, \code{ENB}; also \code{e$ENB}), \code{"p_useful"} or \code{"p_best"}
+(the same as \code{as.data.frame(e$p_useful)} and \code{as.data.frame(e$p_best)}).
+With subgroups, every table has the whole sample and each subgroup.}
 }
 \value{
-\code{summary()}: an object of class \verb{summary.<class>}, printed as shown.
-\code{as.data.frame()}: the \code{estimates} data frame.
+\code{summary()}: an object of class \verb{summary.<class>}, a list with
+\code{header}, \code{lines}, \code{table}, \code{subgroups} and \code{all_rows} (see "One
+layout"), printed as shown.
+\code{as.data.frame()}: the \code{estimates} data frame (see \code{what} for the other
+tables of \code{\link[=evpi]{evpi()}}).
 }
 \description{
 \code{print()} shows the results at the first thresholds; \code{summary()} gives the
-main findings:
+main findings in words, and a table:
 \itemize{
 \item EVPI (\code{\link[=evpi]{evpi()}}, \code{e}): where EVPI is positive and where it is largest, and
 EVPI and relative EVPI at each threshold;
-\item P(useful) (\code{e$p_useful}, from \code{\link[=evpi]{evpi()}}): the thresholds where P(useful) is
-above 0.95, between 0.5 and 0.95, and below 0.5, and with \code{thresholds},
-P(useful) at each of them;
+\item P(useful) (\code{e$p_useful}, from \code{\link[=evpi]{evpi()}}): for each model, the thresholds
+where P(useful) is above 0.95, between 0.5 and 0.95, and below 0.5, and
+P(useful) at each threshold;
 \item P(best) (\code{e$p_best}, from \code{\link[=evpi]{evpi()}}): the most likely best strategy along
-the thresholds, and P(best) of each strategy;
+the thresholds, and at each threshold that strategy and its P(best)
+(\code{print()} and \code{as.data.frame()} have P(best) of every strategy);
 \item EVSI (\code{\link[=evsi]{evsi()}}): the share of EVPI that a future study of each size
-recovers (EVSI / EVPI), at the thresholds with the largest EVPI.
+recovers at the threshold with the largest EVPI, and at each threshold
+EVSI, EVPI and that share (\code{EVSI_share}, EVSI / EVPI, printed in percent;
+\code{NA}, printed "-", where EVPI is 0).
 }
 }
 \details{
 \code{as.data.frame()} returns the full results (the \code{estimates}).
 
-The tables have the same layout everywhere: one row per threshold and
-model (P(useful)), strategy (P(best)) or future sample size
-(\code{evsi()}), in a column of that name, with the values in columns of fixed
-names (\code{p_useful}, \code{p_best}, \code{EVSI} and \code{EVPI}); \code{evpi()} has one row per
-threshold. \code{print()} and \code{summary()} sort the rows by threshold, and print
-the first \code{n} thresholds.
+\strong{One layout.} The methods of every result of voipred work in the same
+way (also those of \code{\link[=nb_val]{nb_val()}}, see \code{\link[=summary.voipred_nb]{summary.voipred_nb()}}):
+\itemize{
+\item the tables have one row per threshold, or per threshold and model
+(P(useful)), strategy (P(best), \code{ENB}) or future sample size (\code{\link[=evsi]{evsi()}}),
+in a column of that name, with the values in columns of fixed names
+(\code{EVPI}, \code{rEVPI}, \code{p_useful}, \code{p_best}, \code{EVSI}, \code{ENB}). With subgroups,
+\code{as.data.frame()} has the columns \code{subgroup} (\code{"All"} for the whole
+sample) and \code{n} (its number of patients) after \code{threshold};
+\item \code{print()} and \code{summary()} sort the rows by threshold and print the first
+\code{n} thresholds; the line under the table says how many more there are;
+\item \code{summary()} returns a list with the same elements for every result:
+\code{header} (what was computed), \code{lines} (the findings in words), \code{table}
+(a data frame of numbers, never text), \code{subgroups} (\code{NULL} without
+subgroups; otherwise a list with the same \code{lines} and \code{table} for the
+subgroups) and \code{all_rows} (whether the table has every threshold);
+\item the strategies are named \code{"Treat All"} and \code{"Treat None"} everywhere, and
+listed after the models;
+\item an argument that a method does not have is an error (e.g. \code{per} for
+P(useful), a probability), not silently ignored.
+}
 }
 \examples{
 df_dev_binary <- gusto[1:5000, ]

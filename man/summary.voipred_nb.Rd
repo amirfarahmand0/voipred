@@ -41,7 +41,9 @@ keeps the per-patient columns and adds the scaled ones, named
 always per patient. The
 default can be set once with \code{options(voipred.per = 100000)}.}
 
-\item{...}{Not used.}
+\item{...}{Not used: an argument that the method does not have is an error
+(e.g. \code{unit}, which is for EVPI and EVSI: here the net false positives
+avoided are the column \code{net_FP_avoided}).}
 
 \item{object, x}{A result of \code{\link[=nb_val]{nb_val()}}.}
 
@@ -77,21 +79,26 @@ result without subgroups.}
 }
 \value{
 \code{summary()}: an object of class \code{summary.voipred_nb}, printed as
-shown: the best strategy at each threshold, the largest \code{delta_NB} of
-each model, and the table (columns \code{threshold}, \code{model}, \code{Se}, \code{Sp},
-\code{NB_model}, \code{NB_all}, \code{NB_none}, \code{delta_NB}, \code{net_FP_avoided}); with
+shown, a list with the same elements as every summary of voipred:
+\code{header}; \code{lines} (the best strategy at each threshold, and the largest
+\code{delta_NB} of each model); \code{table} (columns \code{threshold}, \code{model}, \code{Se},
+\code{Sp}, \code{NB_model}, \code{NB_all}, \code{NB_none}, \code{delta_NB}, \code{net_FP_avoided}, and
+with credible intervals the bounds, as numbers); \code{subgroups} (\code{NULL}
+without subgroups); and \code{all_rows}. With
 subgroups, its \code{subgroups} element has the lines of the report, the table
 of the checks (\code{table}: \verb{diff_NB_<subgroup>}, \code{diff_NB_population},
-\code{same_sign}, \code{K}, with \code{k} also \code{diff_utility} and \code{consistent}, and with
+\code{signs} (\code{"same"} or \code{"opposite"}), \code{K}, with \code{k} also \code{diff_utility} and \code{consistent}, and with
 credible intervals \verb{diff_NB_<subgroup>_lower} and \verb{_upper};
 \code{diff_NB_population_lower} and \verb{_upper} are from the draws of the whole
 sample, so they are given only when \code{shares} is not set) and the
-comparator used. \code{as.data.frame()}: the
-\code{estimates} data frame (columns \code{threshold}, \code{model}, \code{NB_model},
+comparator used. \code{as.data.frame()}: the complete table, the
+\code{estimates} (columns \code{threshold}, \code{model}, \code{NB_model},
 \code{NB_all}, \code{NB_none}, \code{delta_NB}, \code{net_FP_avoided}, with credible intervals
-also the bounds). With subgroups, one row per threshold, model and
-subgroup, with the columns \code{subgroup} (\code{"All"} for the whole sample), \code{n},
-and the same differences as \code{summary()}: \code{comparator} (the comparator's
+also the bounds) with \code{Se} and \code{Sp} after \code{model} and, for a binary
+outcome, \code{TP}, \code{FP}, \code{FN} and \code{TN} at the end. With subgroups, one row per
+threshold, subgroup and model, with the columns \code{subgroup} (\code{"All"} for
+the whole sample) and \code{n} after \code{threshold} (as in the tables of \code{\link[=evpi]{evpi()}}
+and \code{\link[=evsi]{evsi()}}), and the same differences as \code{summary()}: \code{comparator} (the comparator's
 name at that threshold) and \code{diff_NB}, the difference in net benefit
 against it in that subgroup (in the rows of \code{"All"}, the share-weighted
 population difference; \code{NA} in the rows of a model that is itself the
@@ -109,24 +116,40 @@ estimates at every threshold.
 All three have the same layout, for one model or several: one row per
 threshold and model, the model's label in the column \code{model}, and the
 columns \code{NB_model}, \code{NB_all}, \code{NB_none}, \code{delta_NB} and \code{net_FP_avoided}
-(net false positives avoided against treat all; see \code{\link[=nb_val]{nb_val()}}) (\code{summary()} adds
-\code{Se} and \code{Sp}). \code{print()} and \code{summary()} sort the rows by threshold, so
-that the models are side by side; \code{as.data.frame()} keeps the order of the
-estimates (by model, then threshold).
+(net false positives avoided against treat all; see \code{\link[=nb_val]{nb_val()}});
+\code{summary()} and \code{as.data.frame()} add the sensitivity and specificity (\code{Se},
+\code{Sp}), and \code{as.data.frame()}, for a binary outcome, the counts \code{TP}, \code{FP},
+\code{FN} and \code{TN} (also in \verb{$counts}). \code{print()} and \code{summary()} sort the rows
+by threshold, so that the models are side by side; \code{as.data.frame()} keeps
+the order of the estimates (by model, then threshold). The methods of the
+value-of-information results work in the same way (see "One layout" in
+\link{summary.voipred_voi}).
 
 With credible intervals (\code{nb_val(interval = )}), \code{print()} and \code{summary()}
-show the interval of \code{NB_model} and of \code{delta_NB} after each of them, e.g.
-\verb{95\% CrI (0.0208, 0.0596)}, the header says how they were computed, and
-\code{as.data.frame()} has the bounds (\code{NB_model_lower}, \code{NB_model_upper}, ...);
-\code{plot(bands = TRUE)} draws them as bands. With subgroups, the subgroup
+show the interval of \code{NB_model} and of \code{delta_NB} in a column after each of
+them, named by the level and the quantity, e.g. \verb{95\% CrI (NB_model)}, with
+values like \verb{(0.0208, 0.0596)}; the header says how they were computed.
+The intervals of \code{NB_all} and \code{net_FP_avoided} are not printed (the table
+would not fit; the line under it says so). The table of \code{summary()}
+(\code{summary(res)$table}) and \code{as.data.frame()} have every bound as a number
+(\code{NB_model_lower}, \code{NB_model_upper}, \code{NB_all_lower}, ...,
+\code{net_FP_avoided_upper}); \code{plot(bands = TRUE)} draws them as bands. With
+subgroups, the subgroup
 differences in net benefit get their intervals too: \code{summary()} shows them
 after each difference, e.g. \verb{95\% CrI (male)}, \code{as.data.frame()} has
 \code{diff_NB_lower} and \code{diff_NB_upper}, and
 \code{plot(type = "subgroups", bands = TRUE)} draws them.
 
 The best strategy at a threshold is the model with the largest
-\code{delta_NB} if it is positive, otherwise treat all if its net benefit is
-positive, otherwise treat none. For a binary outcome, sensitivity and
+\code{delta_NB} if it is positive, otherwise \code{"Treat All"} if its net benefit is
+positive, otherwise \code{"Treat None"}.
+
+\code{"All"} and "population": in the tables, \code{"All"} is the whole validation
+sample. The population difference of the subgroup checks
+(\code{diff_NB_population}, "Population" in \code{plot(type = "subgroups")}) is the
+sum of the subgroup differences weighted by \code{shares}: the whole sample's
+when \code{shares} is not set, a target population with other subgroup sizes
+otherwise. For a binary outcome, sensitivity and
 specificity are posterior means (the observed proportions with the default
 improper prior). For survival and competing-risks outcomes they are those
 of the event by the horizon, from the same estimates as the net benefit:

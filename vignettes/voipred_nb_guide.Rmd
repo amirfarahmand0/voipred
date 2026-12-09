@@ -15,7 +15,7 @@ knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 7, fig.height
 This guide is for researchers who develop or validate clinical prediction
 models and want to know whether using a model to decide on treatment does
 more good than harm. It shows how to carry out decision curve analysis in a
-validation sample with the voipred.dev package: `nb_val()` computes the net
+validation sample with the voipred package: `nb_val()` computes the net
 benefit, and `print()`, `summary()` and `plot()` show it.
 
 **The method.** Decision curve analysis (Vickers and Elkin, 2006) compares
@@ -34,7 +34,7 @@ give a step-by-step guide to interpreting decision curves. For survival
 outcomes, the event is the event by a time horizon, and censoring is handled
 with Kaplan-Meier estimates (Vickers et al., 2008) or, when censoring
 depends on patient characteristics, with conditional inverse probability of
-censoring weights (cIPCW). voipred.dev computes the net benefit in a Bayesian
+censoring weights (cIPCW). voipred computes the net benefit in a Bayesian
 framework (Wynants et al., 2018; Cruz and Korthauer, 2025), which its
 value-of-information functions use; by default no prior information is used,
 and the net benefit is exactly the usual one.
@@ -62,25 +62,25 @@ P(best), and `evsi()`), which take the results of `nb_val()`, are in a separate 
 
 ## Installation
 
-voipred.dev and bayespred are installed from GitHub; the other packages used
-in this vignette are on CRAN (survival and ggplot2 come with voipred.dev).
-voipred.dev has compiled (C++) code, so installing it needs a C++ compiler:
+voipred and bayespred are installed from GitHub; the other packages used
+in this vignette are on CRAN (survival and ggplot2 come with voipred).
+voipred has compiled (C++) code, so installing it needs a C++ compiler:
 Rtools on Windows, the Xcode command line tools on macOS
 (`xcode-select --install`); Linux has one already.
 
 **Installation and updates are automatic.** When the guide is knitted, its
 first chunk (below) installs the packages it uses that are missing or too
-old, and installs voipred.dev from GitHub, or updates it when GitHub has a
+old, and installs voipred from GitHub, or updates it when GitHub has a
 newer version (otherwise it only checks, which takes a second or two). It
 runs before anything is loaded, which is what R needs to replace a package:
 RStudio's Knit button runs the guide in a new R session. If you run the
 chunks one by one instead, restart R first (Session > Restart R), so that
-voipred.dev can be updated; if it is already loaded, the chunk says so and
+voipred can be updated; if it is already loaded, the chunk says so and
 uses the installed version. Without internet access, the guide uses the
 installed versions.
 
 ```{r install, message = FALSE}
-# Installs what is missing, and voipred.dev (or its newer version) from GitHub,
+# Installs what is missing, and voipred (or its newer version) from GitHub,
 # before anything is loaded. Nothing is done during R CMD check.
 if (!nzchar(Sys.getenv("_R_CHECK_PACKAGE_NAME_"))) {
   if (is.null(getOption("repos")[["CRAN"]]) || getOption("repos")[["CRAN"]] == "@CRAN@")
@@ -98,18 +98,18 @@ if (!nzchar(Sys.getenv("_R_CHECK_PACKAGE_NAME_"))) {
   if (length(new)) install.packages(new, lib = lib)
   if (!nzchar(system.file(package = "bayespred")))
     remotes::install_github("resplab/bayespred", upgrade = "never", lib = lib)
-  # voipred.dev: installed, or updated when GitHub has a newer version
-  if ("voipred.dev" %in% loadedNamespaces()) {
-    message("voipred.dev is already loaded in this R session, so it is not updated: ",
+  # voipred: installed, or updated when GitHub has a newer version
+  if ("voipred" %in% loadedNamespaces()) {
+    message("voipred is already loaded in this R session, so it is not updated: ",
             "knit the guide, or restart R (Session > Restart R) first.")
   } else {
     tryCatch(remotes::install_github("amirfarahmand0/voipred_dev", upgrade = "never",
                                      lib = lib),
-             error = function(e) message("voipred.dev could not be updated (",
+             error = function(e) message("voipred could not be updated (",
                                          conditionMessage(e), "); the installed version is used."))
   }
-  sha <- utils::packageDescription("voipred.dev")$RemoteSha
-  cat("voipred.dev", format(utils::packageVersion("voipred.dev")),
+  sha <- utils::packageDescription("voipred")$RemoteSha
+  cat("voipred", format(utils::packageVersion("voipred")),
       if (!is.null(sha)) paste("- GitHub commit", substr(sha, 1, 7)), "\n")
 }
 ```
@@ -118,13 +118,13 @@ Every package this guide uses is checked and loaded here, so that a missing
 one is reported at the start rather than halfway through:
 
 ```{r library}
-pkgs <- c("voipred.dev", "survival", "ggplot2", "riskRegression", "prodlim",
+pkgs <- c("voipred", "survival", "ggplot2", "riskRegression", "prodlim",
           "ranger", "e1071", "bayespred")
 missing <- pkgs[!vapply(pkgs, requireNamespace, logical(1), quietly = TRUE)]
 if (length(missing))
   stop("These packages are missing (the first chunk installs them): ",
        paste(missing, collapse = ", "))
-library(voipred.dev)
+library(voipred)
 library(survival)
 library(bayespred)
 ```
@@ -136,7 +136,7 @@ library(bayespred)
 GUSTO-I was an international randomized trial that compared four
 thrombolytic strategies in 40,830 patients with acute myocardial infarction
 (GUSTO investigators, 1993); its data are a standard example in prediction
-research. voipred.dev ships them as `gusto`. The outcome is death within 30
+research. voipred ships them as `gusto`. The outcome is death within 30
 days (`day30`, 0/1), which about 7% of the patients had.
 
 For illustration only, we draw two random, non-overlapping samples of 5000
@@ -213,7 +213,10 @@ also be added, though we recommend value of information instead (see
 
 **`summary()`** gives the best strategy along the thresholds and the
 largest gain of each model, and adds to the table the model's sensitivity
-(`Se`) and specificity (`Sp`); `thresholds` picks some:
+(`Se`) and specificity (`Sp`); `thresholds` picks some. Its result is a list
+with the same parts as every summary of voipred (`header`, `lines`, `table`,
+`subgroups`, `all_rows`), so `summary(res_glm)$table` is the table as a data
+frame:
 
 ```{r summary-glm}
 summary(res_glm)
@@ -221,7 +224,9 @@ summary(res_glm, thresholds = c(0.05, 0.1, 0.2))
 ```
 
 **`as.data.frame()`** gives the whole table, one row per threshold and model
-(by model, then threshold), with the same columns. Thresholds
+(by model, then threshold): the same columns, with `Se` and `Sp`, and for a
+binary outcome the counts of true and false positives and negatives (`TP`,
+`FP`, `FN`, `TN`). Thresholds
 made with `seq()` are not exact decimals (0.1 is stored as
 0.1000000000000000055), so select a threshold with `round()`:
 
@@ -337,15 +342,19 @@ The intervals are then shown by `print()`, `summary()` and `as.data.frame()`,
 and drawn by `plot(bands = TRUE)` (each warns, as above; the warnings are not
 repeated below):
 
-**`print()`** shows each interval after its estimate, as `95% CrI`, and the
-header says how they were computed:
+**`print()`** shows the intervals of `NB_model` and `delta_NB` after each
+estimate, in the columns `95% CrI (NB_model)` and `95% CrI (delta_NB)`, and
+the header says how they were computed. The intervals of `NB_all` and
+`net_FP_avoided` are not printed, as the table would not fit; the line under
+the table says where they are:
 
 ```{r interval-print, warning = FALSE}
 print(res_glm_ci, n = 3)
 ```
 
 **`summary()`** shows them in the same way, at all thresholds or those in
-`thresholds`:
+`thresholds`; its table (`summary(res_glm_ci)$table`) has every bound as a
+number:
 
 ```{r interval-summary, warning = FALSE}
 summary(res_glm_ci, thresholds = c(0.05, 0.1, 0.2))
@@ -353,8 +362,8 @@ summary(res_glm_ci, thresholds = c(0.05, 0.1, 0.2))
 
 **`as.data.frame()`** has the bounds as numbers, after each estimate:
 `NB_model_lower`, `NB_model_upper`, `NB_all_lower`, `NB_all_upper`,
-`delta_NB_lower` and `delta_NB_upper`; they are also in
-`res_glm_ci$estimates`:
+`delta_NB_lower`, `delta_NB_upper`, `net_FP_avoided_lower` and
+`net_FP_avoided_upper`; they are also in `res_glm_ci$estimates`:
 
 ```{r interval-df, warning = FALSE}
 head(as.data.frame(res_glm_ci), 3)
@@ -525,6 +534,119 @@ labels must be different, and cannot be "Treat All" or "Treat None".
 Results computed separately can still be combined; see the last section,
 "Results computed separately".
 
+## Subgroups
+
+Net benefit assumes that the benefit of treating a patient who would have the
+event, relative to the harm of treating one who would not, is the same for
+everyone. When it differs between subgroups (e.g. the treatment works better
+in one of them), the net benefit of the whole sample can favour a strategy
+that the population's utility does not favour (Wang et al., 2026). `subgroup`
+in `nb_val()` checks this. It takes the name of a column of `data` (as here),
+several column names (their combinations), or a vector with one value per
+patient:
+
+```{r subgroups}
+df_val_age <- df_val_binary
+df_val_age$age_group <- factor(df_val_age$age >= 65, labels = c("under 65", "65 and over"))
+res_age <- nb_val(data = df_val_age,
+                  predicted_risk = "p_glm",
+                  outcome = "day30",
+                  thresholds = seq(0.01, 0.30, by = 0.01),
+                  label = "Logistic",
+                  subgroup = "age_group")
+```
+
+The result is the result of the whole sample, with a complete result for
+each subgroup in `res_age$subgroups$results` (every method works on them,
+e.g. `summary(res_age$subgroups$results[["under 65"]])`).
+
+**`summary()`** adds the subgroup checks. `diff_NB_<subgroup>` is the
+difference in net benefit between the model and a comparator, the same
+strategy in every subgroup, and `diff_NB_population` their sum weighted by
+the subgroup sizes. If the differences have the same sign (`signs`), unequal
+benefits of treatment cannot change the conclusion. If the signs are
+opposite, `K` (two subgroups) is the ratio of the subgroups' benefits of
+treatment at which the conclusion would change:
+
+```{r subgroups-summary}
+summary(res_age, thresholds = c(0.02, 0.05, 0.10, 0.20))
+```
+
+The comparator is by default the best default strategy: treat all or treat
+none, whichever has the higher net benefit in the whole sample at each
+threshold, so it can change from one threshold to the next (the first line of
+the subgroup report says where it is which). `comparator = "Treat All"` or
+`"Treat None"` fixes one for every threshold, and with several models
+`comparator` can be another model. `diff_NB` is not `delta_NB`: `delta_NB`
+compares the model with each group's own best default strategy.
+
+With evidence on the benefit of treatment in each subgroup, give it as `k`
+(e.g. the relative risk reduction of the treatment; the values here are
+hypothetical). `diff_utility` is then the utility-weighted difference, and
+`consistent` says whether population net benefit and population utility
+favour the same strategy. `shares` gives the subgroups' proportions in the
+target population when they differ from the sample's:
+
+```{r subgroups-k}
+summary(res_age, thresholds = c(0.02, 0.05),
+        k = c(`under 65` = 0.30, `65 and over` = 0.20))
+```
+
+**`as.data.frame()`** has one row per threshold, subgroup and model, with the
+columns `subgroup` (`"All"` for the whole sample) and `n` after `threshold`,
+and the same differences as `summary()`: `comparator` (the comparator at that
+threshold) and `diff_NB` (in the rows of `"All"`, the population difference).
+It takes `comparator` and `shares` like `summary()`:
+
+```{r subgroups-df}
+d_age <- as.data.frame(res_age)
+d_age[round(d_age$threshold, 2) == 0.02, c("threshold", "subgroup", "n", "model", "NB_model",
+                                           "delta_NB", "comparator", "diff_NB")]
+```
+
+**`plot()`**: `type = "subgroups"` draws the differences of each subgroup and
+of the population against the threshold (shades of the model's colour), and
+`type = "region"` the inconsistency region of Wang et al. at one threshold
+(two subgroups):
+
+```{r subgroups-plot}
+plot(res_age, type = "subgroups")
+plot(res_age, type = "region", threshold = 0.02,
+     k = c(`under 65` = 0.30, `65 and over` = 0.20))
+```
+
+**Credible intervals.** With `interval`, each subgroup has its intervals, and
+so have the subgroup differences (computed within each draw): `summary()`
+shows them after each difference, `as.data.frame()` has `diff_NB_lower` and
+`diff_NB_upper`, and `plot(type = "subgroups", bands = TRUE)` draws them (as
+for every interval, with a warning):
+
+```{r subgroups-interval, warning = FALSE}
+set.seed(3)
+res_age_ci <- nb_val(data = df_val_age,
+                     predicted_risk = "p_glm",
+                     outcome = "day30",
+                     thresholds = seq(0.01, 0.30, by = 0.01),
+                     label = "Logistic",
+                     subgroup = "age_group",
+                     interval = 0.95)
+summary(res_age_ci, thresholds = c(0.02, 0.05))
+plot(res_age_ci, type = "subgroups", bands = TRUE)
+```
+
+**From published results.** Without patient data, `k_value()` computes the
+K-value from published subgroup differences in net benefit (here those of
+the case study of Wang et al., with the relative risk reductions of the
+treatment in men and women):
+
+```{r subgroups-kvalue}
+k_value(c(Men = -0.0016, Women = 0.00345), k = c(Men = 0.28, Women = 0.15))
+```
+
+`evpi()` and `evsi()` of a result with subgroups also give EVPI and EVSI
+within each subgroup (the value-of-information guide). Subgroups work in the
+same way for survival and competing-risks outcomes.
+
 ## Options of `nb_val()` for a binary outcome
 
 | Argument | What it does |
@@ -534,6 +656,7 @@ Results computed separately can still be combined; see the last section,
 | `outcome` | The binary outcome: a column name (`"day30"`), a vector, or a formula (`~ day30`); 0/1, logical, or a two-level factor. |
 | `thresholds` | Risk thresholds in [0, 1). Default `seq(0, 0.99, by = 0.01)`. A patient is treated when the risk is at or above the threshold. |
 | `weights` | Optional case weights, one per patient, e.g. sampling weights when patients were sampled with different probabilities (see below). They change the net benefit itself. Only with the default prior. |
+| `subgroup` | Optional subgroups: a column name, several (their combinations), or a vector with one value per patient (see "Subgroups"). |
 | `interval` | Optional credible intervals: their level, e.g. `0.95`. Default `NULL`: none (see "Credible intervals"). |
 | `n_sim` | Number of draws for `interval`. Default 1000. |
 | `prior` | Default `nb_improper()`: no prior information, the data only, which gives the usual net benefit. Prior information can be added with `nb_uniform()`, `nb_jeffreys()`, your own Beta priors with `nb_beta()`, or `nb_informative()`, the informative prior of bayesDCA, whose priors on the sensitivity and specificity change with the threshold, for small effective sample sizes (see below). |
@@ -727,15 +850,19 @@ nb_val(data = df_val_binary, predicted_risk = df_val_binary$p_glm[-1], outcome =
 | Argument | What it does |
 |---|---|
 | `x`, `...` | A result of `nb_val()` (with one model or several). More results drawn together must come from the same data, outcome and thresholds (voipred checks this). |
-| `type` | `"nb"`: decision curve with Treat All and Treat None (default). `"delta"`: $\Delta NB$ of each model, with a dashed line at 0. `"fp_avoided"`: net false positives avoided against treat all (the line at 0). For results with subgroups, also `"subgroups"` and `"region"`. |
+| `type` | `"nb"`: decision curve with Treat All and Treat None (default). `"delta"`: $\Delta NB$ of each model, with a dashed line at 0. `"fp_avoided"`: net false positives avoided against treat all (the line at 0). For results with subgroups, also `"subgroups"` and `"region"` (see "Subgroups"). |
+| `evpi`, `evsi` | Results of `evpi()` and `evsi()`, drawn in a panel below the decision curve (see the value-of-information guide). |
 | `labels` | Names of the curves, one per model. Default: the models' labels. |
 | `colors` | Optional colours of the curves: named by label (e.g. `c(Logistic = "darkred", "Treat All" = "grey50")`; the others keep theirs), or unnamed, one per model in order. By default a model has the same colour in every plot. |
 | `per` | Scale of the net benefit: the number of patients it is expressed per (default 1; e.g. `100000`). The y axis says "(per 100,000 patients)". |
 | `bands` | `FALSE` (default): the curves only. `TRUE`: also the credible intervals (computed with `nb_val(interval = )`) as shaded bands; for a result without them, an error says to compute them with `nb_val(interval = 0.95)`. |
+| `threshold`, `model`, `comparator`, `k`, `shares` | For the subgroup plots (see "Subgroups"). |
 | `smooth` | `FALSE` (default): the curves as estimated. `TRUE`: smoothed over the thresholds (LOESS, span 0.25), or a number for the span; treat all and treat none are not smoothed. |
 | `interactive` | `TRUE` for an interactive plot (needs the plotly package). |
 
-See `?plot.voipred_nb` for details. The plot is a ggplot object, so it can be
+The legend lists the models first, then Treat All and Treat None, as the
+tables do. An argument the plot does not have is an error. See
+`?plot.voipred_nb` for details. The plot is a ggplot object, so it can be
 changed with `+` or saved with `ggplot2::ggsave()`:
 
 ```{r plot-custom, message = FALSE}
@@ -1272,7 +1399,7 @@ all.equal(res_two$estimates,
 plot(res_logistic, res_forest)
 ```
 
-voipred.dev checks that separate results can be compared, and stops if not
+voipred checks that separate results can be compared, and stops if not
 (here, different thresholds):
 
 ```{r separate-check, error = TRUE}
@@ -1285,7 +1412,7 @@ c(res_logistic, res_other)
 value-of-information functions and the credible intervals draw the models
 jointly, patient by patient, so a result computed on the same patients sorted
 differently would pair the predictions of one patient with the outcome of
-another. voipred.dev stops in that case too:
+another. voipred stops in that case too:
 
 ```{r separate-order, error = TRUE}
 df_sorted <- df_val_binary[order(df_val_binary$age), ]
@@ -1318,6 +1445,10 @@ c(res_logistic, res_sorted)
 - Vickers AJ, Van Calster B, Steyerberg EW. A simple, step-by-step guide to
   interpreting decision curve analysis. *Diagnostic and Prognostic Research*
   2019; 3: 18.
+- Wang J, Wang KZ, Van Calster B, van Geloven N, Steyerberg E, Wynants L.
+  Population-level decision curve analysis may mislead the evaluation of
+  prediction model usefulness under subgroup utility heterogeneity. arXiv
+  preprint arXiv:2609.34521, 2026.
 - Wynants L, Riley RD, Timmerman D, Van Calster B. Random-effects
   meta-analysis of the clinical utility of tests and prediction models.
   *Statistics in Medicine* 2018; 37: 2034-2052.

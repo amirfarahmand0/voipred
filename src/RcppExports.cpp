@@ -12,7 +12,7 @@ Rcpp::Rostream<false>& Rcpp::Rcerr = Rcpp::Rcpp_cerr_get();
 
 // km_nb_sorted
 List km_nb_sorted(NumericVector time, IntegerVector status, int k, NumericVector risk, NumericVector w, NumericVector thresholds, double horizon);
-RcppExport SEXP _voipred_dev_km_nb_sorted(SEXP timeSEXP, SEXP statusSEXP, SEXP kSEXP, SEXP riskSEXP, SEXP wSEXP, SEXP thresholdsSEXP, SEXP horizonSEXP) {
+RcppExport SEXP _voipred_km_nb_sorted(SEXP timeSEXP, SEXP statusSEXP, SEXP kSEXP, SEXP riskSEXP, SEXP wSEXP, SEXP thresholdsSEXP, SEXP horizonSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -29,11 +29,11 @@ END_RCPP
 }
 
 static const R_CallMethodDef CallEntries[] = {
-    {"_voipred_dev_km_nb_sorted", (DL_FUNC) &_voipred_dev_km_nb_sorted, 7},
+    {"_voipred_km_nb_sorted", (DL_FUNC) &_voipred_km_nb_sorted, 7},
     {NULL, NULL, 0}
 };
 
-RcppExport void R_init_voipred_dev(DllInfo *dll) {
+RcppExport void R_init_voipred(DllInfo *dll) {
     R_registerRoutines(dll, NULL, CallEntries, NULL, NULL);
     R_useDynamicSymbols(dll, FALSE);
 }

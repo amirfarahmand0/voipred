@@ -14,7 +14,7 @@ knitr:
 
 ```{r setup}
 #| include: false
-library(voipred.dev)
+library(voipred)
 library(survival)
 fmt <- function(x, d = 3) formatC(x, format = "f", digits = d)
 pct <- function(x) paste0(round(100 * x), "%")
@@ -22,7 +22,7 @@ pct <- function(x) paste0(round(100 * x), "%")
 
 ## Introduction
 
-voipred (the package voipred.dev) evaluates clinical prediction models in a
+voipred (the package voipred) evaluates clinical prediction models in a
 validation sample by their **clinical utility**, and quantifies how much the
 remaining uncertainty matters for the decision of whether to use them. It
 implements decision curve analysis based on **net benefit**
@@ -96,13 +96,13 @@ choices.
 
 ## Installation
 
-voipred.dev is installed from GitHub:
+voipred is installed from GitHub:
 
 ```{r install}
 #| eval: false
 # install.packages("remotes")
 remotes::install_github("amirfarahmand0/voipred_dev")
-library(voipred.dev)
+library(voipred)
 ```
 
 It contains compiled (C++) code, so installing it needs a compiler (Rtools
@@ -114,7 +114,7 @@ a new R session: R cannot replace a package that is loaded.
 GUSTO-I was an international randomized trial that compared four
 thrombolytic strategies in 40,830 patients with acute myocardial infarction
 [@gusto1993]. Its data are a standard example in prediction research, and are
-included in voipred.dev as `gusto`. The outcome is death within 30 days
+included in voipred as `gusto`. The outcome is death within 30 days
 (`day30`, 0/1), which `r pct(mean(gusto$day30))` of the patients had.
 
 For illustration, we draw two random, non-overlapping samples: 5,000 patients
@@ -305,7 +305,7 @@ it is reported per 100, or per 100,000, patients, like the net benefit.
 
 ### Prior information (the Bayesian framework) {#sec-priors}
 
-voipred.dev computes the net benefit in a Bayesian framework. By default it
+voipred computes the net benefit in a Bayesian framework. By default it
 uses no prior information, so the estimates are those of standard decision
 curve analysis, and the uncertainty is that of the data alone (for a binary
 outcome, the posterior draws then have exactly the distribution of the
@@ -446,7 +446,8 @@ plot(e, type = "p_useful")
 ```
 
 `summary()` gives, for each model, the thresholds where P(useful) is above
-0.95, between 0.5 and 0.95, and below 0.5. A P(useful) near 0.5 means that the
+0.95, between 0.5 and 0.95, and below 0.5, and then P(useful) at each
+threshold. A P(useful) near 0.5 means that the
 data give no evidence either way: the model's net benefit is about that of
 the best default strategy.
 
@@ -490,7 +491,8 @@ share <- function(n) pct(at$EVSI[at$future_n == n] / at$EVPI[at$future_n == n])
 The header states the information at the two moments that EVSI compares:
 before the future study, the prior updated with the validation data (as for
 EVPI), and after it, with the future study added. `summary()` gives the share
-of EVPI that a study of each size would recover. At `r pct(kz)`, a further
+of EVPI that a study of each size would recover (the column `EVSI_share`, and
+in words at the threshold with the largest EVPI). At `r pct(kz)`, a further
 study of 500 patients would recover about `r share(500)` of EVPI, and one of
 4,000 patients about `r share(4000)`: most of the value of perfect information
 can be obtained with a moderate study, with diminishing returns beyond it.
@@ -554,8 +556,10 @@ summary(res_int, thresholds = c(0.05, 0.1, 0.2))
 plot(res_int, type = "delta", bands = TRUE)
 ```
 
-`print()` and `summary()` show each interval after its estimate,
-`as.data.frame()` has the bounds (`NB_model_lower`, `NB_model_upper`, ...), and
+`print()` and `summary()` show the intervals of `NB_model` and `delta_NB`
+after each estimate (in the columns `95% CrI (NB_model)` and
+`95% CrI (delta_NB)`), `as.data.frame()` and the table of `summary()` have
+every bound as a number (`NB_model_lower`, `NB_model_upper`, ...), and
 `plot(bands = TRUE)` draws them as bands (the default plot has none; for a
 result without intervals, `bands = TRUE` gives an error). For survival
 outcomes, see @sec-ci-surv.
@@ -786,9 +790,9 @@ if $K > 1$, when $k_1/k_2 > K$; if $K < 1$, when $k_1/k_2 < K$. Like the E-value
 unmeasured confounding, it measures how robust the population-level conclusion
 is [@wang2026].
 
-@wang2026 propose a framework in three steps, which voipred.dev implements:
+@wang2026 propose a framework in three steps, which voipred implements:
 
-| Step | Framework of @wang2026 | In voipred.dev |
+| Step | Framework of @wang2026 | In voipred |
 |---|---|---|
 | 1 | Decision curve analysis within relevant subgroups | `nb_val(..., subgroup = )` |
 | 2 | Do the subgroup $\Delta NB_i$ have the same sign? If so, differences in $a - c$ cannot change the population conclusion | `summary(res)` |
@@ -802,14 +806,16 @@ $$RRR = 1 - \frac{\text{risk of the event with treatment}}{\text{risk of the eve
 e.g. 0.28 when treatment lowers the risk by 28%.
 
 **Notation.** Here, net benefit is calculated by comparing the model with a
-single comparator strategy used across all subgroups. In voipred.dev, this is
+single comparator strategy used across all subgroups. In voipred, this is
 termed `diff_NB` (`diff_NB_<subgroup>`, and `diff_NB_population` for the
 weighted average). This differs from `delta_NB`, which compares the model with
 the optimal default strategy in each subgroup. The utility-weighted version is
-`diff_utility`. By default, the comparator is the default strategy (treat all
-or treat none) that is best in the whole sample at most of the thresholds
-(treat none on a tie), the same at every threshold; `summary()` says which it
-is.
+`diff_utility`. By default, the comparator is the best default strategy:
+treat all or treat none, whichever has the higher net benefit in the whole
+sample at each threshold (treat none on a tie). It can therefore change from
+one threshold to the next, and `summary()` says where it is which.
+`comparator = "Treat All"` or `"Treat None"` fixes one comparator for every
+threshold.
 
 ### Subgroups in GUSTO-I: age
 
@@ -844,24 +850,26 @@ plot(res_age, type = "subgroups")
 
 ```{r subgroup-numbers}
 #| include: false
-tg <- summary(res_age, comparator = "best default")$subgroups$table
+tg <- summary(res_age)$subgroups$table
 opp <- tg[!is.na(tg$signs) & tg$signs == "opposite", ]
 nb_all_age <- res_age$estimates$NB_all
 ta <- res_age$estimates$threshold[nb_all_age > 0]
 ```
 
-Against treat none, the default strategy that is best at most thresholds,
-the model is better in both age groups at every threshold. At the lowest
-thresholds (`r pct(min(ta))` to `r pct(max(ta))`), however, treat all is the
-best default strategy. `comparator = "best default"` compares the model with
-the default strategy that is best at each threshold; against treat all, the
-model is better in one age group and worse in the other at
-`r pct(min(opp$threshold))` to `r pct(max(opp$threshold))`, so Step 3 is
-needed there:
+At the lowest thresholds (`r pct(min(ta))` to `r pct(max(ta))`), treat all is
+the best default strategy, so the model is compared with treat all there, and
+with treat none at the higher thresholds. Against treat none, the model is
+better in both age groups. Against treat all, it is better in one age group
+and worse in the other at `r pct(min(opp$threshold))` to
+`r pct(max(opp$threshold))`, so Step 3 is needed there:
 
 ```{r subgroup-best-default}
-summary(res_age, thresholds = opp$threshold, comparator = "best default")
+summary(res_age, thresholds = opp$threshold)
 ```
+
+A comparison against treat none alone (`comparator = "Treat None"`) would not
+show this: where treat all is the better default, the model would be compared
+with a strategy that nobody would choose.
 
 **Step 3.** The K-values at these thresholds range from
 `r signif(min(opp$K), 2)` to `r signif(max(opp$K), 2)`: the conclusion would
@@ -876,7 +884,7 @@ and population utility (`diff_utility`) favour the same strategy, and `FALSE`
 when they favour different ones:
 
 ```{r subgroup-k}
-summary(res_age, thresholds = opp$threshold, comparator = "best default",
+summary(res_age, thresholds = opp$threshold,
         k = c(`under 65` = 0.30, `65 and over` = 0.20))
 ```
 
@@ -900,9 +908,14 @@ plot(e_age, subgroups = TRUE)
 ```
 
 `evsi()` gives the EVSI of a future study within each subgroup in the same way
-(`plot(o, subgroup = "65 and over")` draws a subgroup's EVSI), and with
-`interval`, `nb_val()` gives the credible intervals of each subgroup's net
-benefit (in `as.data.frame()`).
+(`plot(o, subgroups = "65 and over")` draws a subgroup's EVSI, and
+`subgroups = TRUE` all of them), and with `interval`, `nb_val()` gives the
+credible intervals of each subgroup's net benefit (in `as.data.frame()`) and
+of the subgroup differences against the comparator (in `summary()`,
+`as.data.frame()` and `plot(type = "subgroups", bands = TRUE)`).
+`as.data.frame()` of a result with subgroups has one row per threshold,
+subgroup (`"All"` for the whole sample) and model, with the same difference
+as `summary()` in the column `diff_NB` and its comparator in `comparator`.
 
 ### From published results
 
@@ -932,9 +945,9 @@ benefit should guide the decision on the optimal overall strategy.
 Inconsistency can in principle be resolved by recalibrating the prediction
 model within subgroups [@vancalster2015].
 
-**Options.** `summary()` and `plot()` take `comparator` (by default the best
-default strategy at most thresholds; `"Treat All"`, `"Treat None"`,
-`"best default"` or another model), `shares` (the subgroup proportions in the
+**Options.** `summary()`, `as.data.frame()` and `plot()` take `comparator` (by
+default `"best default"`, the best default strategy at each threshold; or
+`"Treat All"`, `"Treat None"` or another model), `shares` (the subgroup proportions in the
 target population, by default those of the sample) and `k`. With more than
 two subgroups there is no single K-value; give values or ranges for every
 subgroup, e.g. `k = list(A = c(0.2, 0.3), B = c(0.1, 0.2), C = c(0.2, 0.4))`,
@@ -979,11 +992,18 @@ per threshold (and per model, strategy or future sample size):
 
 | Data frame | Columns |
 |---|---|
-| `as.data.frame(res)` | `threshold`, `model`, `NB_model`, `NB_all`, `NB_none`, `delta_NB` |
+| `as.data.frame(res)` | `threshold`, `model`, `Se`, `Sp`, `NB_model`, `NB_all`, `NB_none`, `delta_NB`, `net_FP_avoided`, and for a binary outcome the counts `TP`, `FP`, `FN`, `TN` |
 | `as.data.frame(e)` | `threshold`, `ENB_current`, `ENB_perfect`, `EVPI`, `rEVPI` |
+| `as.data.frame(e, what = "ENB")` | `threshold`, `strategy`, `ENB` (the expected net benefit of each strategy) |
 | `as.data.frame(e$p_useful)` | `threshold`, `model`, `p_useful` |
 | `as.data.frame(e$p_best)` | `threshold`, `strategy`, `p_best` |
 | `as.data.frame(o)` | `threshold`, `future_n`, `EVSI`, `EVPI` |
+
+With subgroups, every table has the columns `subgroup` (`"All"` for the whole
+sample) and `n` after `threshold`. The methods work in the same way for every
+result: `summary()` always returns `header`, `lines` (the findings in words),
+`table`, `subgroups` and `all_rows`, and an argument that a method does not
+have (e.g. `per` for a probability) is an error rather than being ignored.
 
 With `per`, the per-patient columns are kept and the scaled ones added (e.g.
 `EVPI_per_100000`). As the tables share `threshold` (and `model`), they can be

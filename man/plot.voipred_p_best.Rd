@@ -4,12 +4,16 @@
 \alias{plot.voipred_p_best}
 \title{Plot the probability that each strategy is the best}
 \usage{
-\method{plot}{voipred_p_best}(x, ..., colors = NULL, smooth = FALSE, interactive = FALSE)
+\method{plot}{voipred_p_best}(x, ..., labels = NULL, colors = NULL, smooth = FALSE, interactive = FALSE)
 }
 \arguments{
 \item{x}{The P(best) of a result of \code{\link[=evpi]{evpi()}}, \code{e$p_best}.}
 
-\item{...}{Not used.}
+\item{...}{Not used: the plot draws one result (its curves are the
+strategies), and an unknown argument is an error.}
+
+\item{labels}{Optional names of the models, one per model, in order.
+Default: the models' labels. Treat All and Treat None keep their names.}
 
 \item{colors}{Optional colours of the curves, instead of the defaults:
 named by strategy, e.g. \code{c(Full = "darkred", "Treat All" = "grey50")}, or
@@ -32,7 +36,7 @@ A ggplot object, or a plotly widget with \code{interactive = TRUE}.
 \description{
 The plot of P(best), \code{e$p_best} for a result \code{e} of \code{\link[=evpi]{evpi()}} (also drawn by
 \code{plot(e, type = "p_best")}): P(best) against the threshold, one curve per
-strategy (each model, treat all and treat none), in the colours of
+strategy (each model, then Treat All and Treat None), in the colours of
 \code{\link[=plot.voipred_nb]{plot.voipred_nb()}}.
 }
 \examples{

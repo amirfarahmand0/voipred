@@ -10,8 +10,10 @@ evpi(x, ..., n_sim = 1000, labels = NULL)
 \item{x}{A result of \code{\link[=nb_val]{nb_val()}}, for one model or several.}
 
 \item{...}{More results of \code{\link[=nb_val]{nb_val()}}, for other models evaluated on the same
-data, outcome, thresholds and prior (and horizon, cause and censoring),
-combined as by \link[=c.voipred_nb]{c()}. A result with one model given here
+data (the same patients in the same order), outcome, thresholds and prior
+(and horizon, cause and censoring),
+combined as by \link[=c.voipred_nb]{c()} (results from different data are
+refused). A result with one model given here
 with a name is labelled with its name.}
 
 \item{n_sim}{Number of draws. Default 1000.}
@@ -31,9 +33,16 @@ and columns \code{threshold}, \code{model} and \code{p_useful};
 \item \code{p_best}: P(best), an object of class \code{voipred_p_best} whose
 \code{estimates} (and \code{as.data.frame()}) have one row per threshold and
 strategy and columns \code{threshold}, \code{strategy} and \code{p_best};
-\item \code{ENB}: the expected net benefit of each strategy at each threshold;
+\item \code{ENB}: the expected net benefit of each strategy at each threshold, a
+data frame with one row per threshold and strategy and columns
+\code{threshold}, \code{strategy} and \code{ENB} (the layout of \code{p_best}; also
+\code{as.data.frame(e, what = "ENB")});
 \item \code{models}, \code{outcome}, \code{censoring}, \code{prior}, \code{draws} (\code{"posterior"} or
-\code{"Bayesian bootstrap"}), \code{n_sim} and \code{call}.
+\code{"Bayesian bootstrap"}), \code{n_sim}, \code{n} (the number of patients; with case
+weights, their sum), \code{case_weights} (whether the result of \code{\link[=nb_val]{nb_val()}} had
+case weights) and \code{call};
+\item \code{subgroups} (for a result of \code{\link[=nb_val]{nb_val()}} with \code{subgroup}): see
+"Subgroups".
 }
 
 The result and its parts have \code{print()}, \code{summary()}, \code{plot()} and
@@ -119,6 +128,23 @@ every draw and the censoring weights recomputed from it (see
 
 The predicted risks are kept fixed in every draw. The expected net benefits
 are the means of the draws.
+}
+
+\section{Subgroups}{
+
+For a result of \code{\link[=nb_val]{nb_val()}} with \code{subgroup}, EVPI (with P(useful) and
+P(best)) and EVSI are also computed within each subgroup, each from its own
+patients and its own draws (for EVSI, a future study of patients of that
+subgroup), to inform further validation in specific subgroups. The result
+then has \code{subgroups}, a list with \code{variable} (the name of the subgroup
+variable) and \code{results} (a complete result for each subgroup, named by
+subgroup, on which every method works, e.g.
+\code{plot(e$subgroups$results[["female"]], type = "p_best")}). \code{summary()}
+reports each subgroup, \code{as.data.frame()} has all of them in one table
+(columns \code{subgroup}, \code{"All"} for the whole sample, and \code{n}), and
+\code{plot(subgroups = TRUE)} draws them together. With cIPCW, the censoring
+model is refitted on the whole sample in every draw, as for the subgroups'
+estimates.
 }
 
 \examples{

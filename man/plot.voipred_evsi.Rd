@@ -8,24 +8,36 @@
   x,
   ...,
   thresholds = NULL,
+  labels = NULL,
   colors = NULL,
   per = getOption("voipred.per", 1),
   unit = c("tp", "fp_avoided"),
-  subgroup = NULL,
+  subgroups = FALSE,
+  smooth = FALSE,
   interactive = FALSE
 )
 }
 \arguments{
 \item{x}{A result of \code{\link[=evsi]{evsi()}}.}
 
-\item{...}{Not used.}
+\item{...}{Not used: the plot draws one result of \code{\link[=evsi]{evsi()}} (its curves are
+the thresholds), and an unknown argument is an error.}
 
-\item{thresholds}{The thresholds to draw, among those of \code{x}. Default: all
-of them if there are at most 5, otherwise the 4 with the largest EVPI.}
+\item{thresholds}{The thresholds to draw, among those of \code{x}. Default: the
+thresholds where EVPI is above 0 (where it is 0, EVSI is 0 too, a flat
+line; a message names the thresholds left out), all of them if there are
+at most 5, otherwise the 4 with the largest EVPI; with several groups
+(\code{subgroups}), the one with the largest EVPI.}
 
-\item{colors}{Optional colours of the curves (one per threshold), instead
+\item{labels}{Optional names of the curves, one per curve, in order.
+Default: \code{"Threshold 10\%"}, and with \code{subgroups},
+\code{"<subgroup>, Threshold 10\%"}.}
+
+\item{colors}{Optional colours of the curves, instead
 of the defaults: named by curve label (e.g. \code{"Threshold 10\%"}), or
-unnamed, one per curve in order.}
+unnamed, one per curve in order. The default colours are not those of the
+models, Treat All and Treat None, so that a threshold is not mistaken for
+a strategy.}
 
 \item{per}{Scale of EVSI and EVPI: the number of patients they are
 expressed per. Default 1 (per patient); e.g. \code{per = 100000}, and the y
@@ -39,9 +51,17 @@ model over treat all is converted into net false positives avoided; not
 defined at a threshold of 0). The header (and the y axis) says so;
 For the plot of EVPI (\code{type = "evpi"}) and of EVSI.}
 
-\item{subgroup}{For a result of \code{\link[=evsi]{evsi()}} of a result of \code{\link[=nb_val]{nb_val()}} with
-\code{subgroup}: the name of a subgroup, to draw its EVSI (a future study of
-patients of that subgroup). Default \code{NULL}: the whole sample.}
+\item{subgroups}{For a result of \code{\link[=evsi]{evsi()}} of a result of \code{\link[=nb_val]{nb_val()}} with
+\code{subgroup}, as in \code{\link[=plot.voipred_evpi]{plot.voipred_evpi()}}: the name of a subgroup, to draw
+its EVSI (a future study of patients of that subgroup); several names
+among \code{"All"} (the whole sample) and the subgroups; or \code{TRUE}, all of
+them, at one threshold unless \code{thresholds} is given. Default \code{FALSE}: the
+whole sample. (This argument was called \code{subgroup}: the old name still
+works, with a message.)}
+
+\item{smooth}{As in \code{\link[=plot.voipred_evpi]{plot.voipred_evpi()}}: \code{TRUE} or a LOESS span smooths
+each curve over the future sample sizes (curves with fewer than 6 sizes
+are left as they are). Default \code{FALSE}.}
 
 \item{interactive}{\code{TRUE} for an interactive plot (needs the plotly
 package). Default \code{FALSE}.}

@@ -39,13 +39,13 @@ test_that("decision curve: model, Treat All and Treat None", {
   res <- nb_val(toy, fixed_model(toy$p), "y", thresholds = z, label = "M")
   p <- plot(res)
   expect_s3_class(p, "ggplot")
-  expect_equal(levels(p$data$label), c("Treat All", "Treat None", "M"))
+  expect_equal(levels(p$data$label), c("M", "Treat All", "Treat None"))
   cv <- curves(p)
   expect_equal(cv[["M"]], res$estimates$NB_model)
   expect_equal(cv[["Treat All"]], res$estimates$NB_all)
   expect_equal(cv[["Treat None"]], res$estimates$NB_none)
-  expect_equal(p$labels$x, "Threshold Probability")
-  expect_equal(p$labels$y, "Net Benefit (net true positives per patient)")
+  expect_equal(p$labels$x, "Threshold probability")
+  expect_equal(p$labels$y, "Net benefit (net true positives per patient)")
   # y-axis from -0.1 * prevalence to the prevalence, as dcurves
   expect_equal(p$coordinates$limits$y, c(-0.04, 0.4))
 })
@@ -66,7 +66,7 @@ test_that("several results on one plot, for both types", {
   r1 <- nb_val(g$val, f1, "day30", thresholds = zz, label = "Full")
   r2 <- nb_val(g$val, f2, "day30", thresholds = zz, label = "Age")
   p <- plot(r1, r2)
-  expect_equal(levels(p$data$label), c("Treat All", "Treat None", "Full", "Age"))
+  expect_equal(levels(p$data$label), c("Full", "Age", "Treat All", "Treat None"))
   expect_equal(curves(p)[["Age"]], r2$estimates$NB_model)
   d <- plot(r1, r2, type = "delta")
   expect_equal(levels(d$data$label), c("Full", "Age"))
@@ -78,9 +78,9 @@ test_that("several results on one plot, for both types", {
                                unique)
   expect_equal(col_of(p)[c("Full", "Age")], col_of(d)[c("Full", "Age")])
   expect_equal(as.vector(col_of(p)[levels(p$data$label)]),
-               c("#F8766D", "#7CAE00", "#00BFC4", "#C77CFF"))
+               c("#00BFC4", "#C77CFF", "#F8766D", "#7CAE00"))
   # names in ... and `labels`
-  expect_equal(levels(plot(r1, Simple = r2)$data$label)[3:4], c("Full", "Simple"))
+  expect_equal(levels(plot(r1, Simple = r2)$data$label)[1:2], c("Full", "Simple"))
   expect_equal(levels(plot(r1, r2, type = "delta", labels = c("a", "b"))$data$label),
                c("a", "b"))
   # printing draws it

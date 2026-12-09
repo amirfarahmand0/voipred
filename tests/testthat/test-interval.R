@@ -83,17 +83,29 @@ test_that("print(), summary() and as.data.frame() show the intervals", {
   res <- ci_case()$res
   out <- capture.output(print(res, n = 1))
   expect_match(out[1], "; 95% credible intervals from 400 posterior draws$")
-  expect_true(any(grepl("95% CrI", out)))
+  # printed: one text column per interval, named by the quantity; the line
+  # under the table says where the other intervals are
+  expect_true(any(grepl("95% CrI \\(NB_model\\)", out)))
+  expect_true(any(grepl("95% CrI \\(delta_NB\\)", out)))
+  expect_true(any(grepl("^# Intervals of NB_all and net_FP_avoided .* as.data.frame\\(\\)", out)))
   s <- summary(res, thresholds = c(0.05, 0.1))
-  expect_true(all(c("95% CrI", "95% CrI 1") %in% names(s$table)) ||
-                sum(names(s$table) == "95% CrI") == 2)
-  ci_nb <- s$table[[which(names(s$table) == "95% CrI")[1]]]
-  expect_match(ci_nb[1], "^\\(-?[0-9.]+, -?[0-9.]+\\)$")
+  # the table of summary(): every bound as a number, no text, no duplicated names
+  expect_false(anyDuplicated(names(s$table)) > 0)
+  expect_true(all(c("NB_model_lower", "NB_model_upper", "NB_all_lower", "NB_all_upper",
+                    "delta_NB_lower", "delta_NB_upper", "net_FP_avoided_lower",
+                    "net_FP_avoided_upper") %in% names(s$table)))
+  expect_true(all(vapply(s$table[setdiff(names(s$table), "model")], is.numeric, logical(1))))
+  e2 <- res$estimates[res$estimates$model == "Full" & round(res$estimates$threshold, 2) == 0.05, ]
+  expect_equal(s$table$NB_model_lower[1], e2$NB_model_lower)
+  out_s <- capture.output(print(s))
+  expect_true(any(grepl("\\(-?[0-9.]+, -?[0-9.]+\\)", out_s)))
+  expect_true(any(grepl("95% CrI \\(NB_model\\)", out_s)))
   # scaled with per
   sp <- summary(res, thresholds = 0.05, per = 1e5)
   e <- res$estimates[res$estimates$model == "Full" & round(res$estimates$threshold, 2) == 0.05, ]
-  expect_match(sp$table[[which(names(sp$table) == "95% CrI")[1]]][1],
-               paste0("^\\(", round(e$NB_model_lower * 1e5), ", "))
+  expect_equal(sp$table$NB_model_lower[1], e$NB_model_lower * 1e5)
+  expect_true(any(grepl(paste0("\\(", round(e$NB_model_lower * 1e5), ", "),
+                        capture.output(print(sp)))))
   d <- as.data.frame(res, per = 1e5)
   expect_equal(d$NB_model_lower_per_100000, res$estimates$NB_model_lower * 1e5)
   # without intervals: as before

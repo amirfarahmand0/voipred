@@ -1,4 +1,4 @@
-# voipred.dev
+# voipred
 
 Decision curve analysis and value of information analysis for the validation
 of clinical prediction models (development version of voipred).
@@ -20,13 +20,13 @@ Reference page for every function.
 ```r
 # install.packages("remotes")
 remotes::install_github("amirfarahmand0/voipred_dev", upgrade = "never")
-library(voipred.dev)
+library(voipred)
 ```
 
 Install (or update) in a new R session (RStudio: Session > Restart R): R
 cannot replace a package that is loaded, which gives the warning "package
-'voipred.dev' is in use and will not be installed". Running it again updates
-voipred.dev when GitHub has a newer version. voipred.dev needs riskRegression
+'voipred' is in use and will not be installed". Running it again updates
+voipred when GitHub has a newer version. voipred needs riskRegression
 2026.3.11 or later, and a compiler for its C++ code (Rtools on Windows, the
 Xcode command line tools on macOS).
 
@@ -46,7 +46,7 @@ the main documentation):
 
 **The guides install and update automatically.** When a guide is knitted, its
 first chunk installs the packages it uses that are missing, and installs or
-updates voipred.dev from GitHub, before anything is loaded (RStudio's Knit
+updates voipred from GitHub, before anything is loaded (RStudio's Knit
 button runs it in a new R session). `install_github()` asks GitHub for the
 latest version, which GitHub allows 60 times an hour per internet address
 without a login; on a shared network, a GitHub token raises this
@@ -55,4 +55,4 @@ cannot be reached, the guides use the installed version.
 
 ## Authors
 
-Amirhosein Farahmand (maintainer), Mohsen Sadatsafavi, Laure Wynants.
+Amirhosein Farahmand (maintainer), Mohsen Sadatsafavi, Laure Wynants (PI).

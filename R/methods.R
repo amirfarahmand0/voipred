@@ -14,16 +14,25 @@
 #' All three have the same layout, for one model or several: one row per
 #' threshold and model, the model's label in the column `model`, and the
 #' columns `NB_model`, `NB_all`, `NB_none`, `delta_NB` and `net_FP_avoided`
-#' (net false positives avoided against treat all; see [nb_val()]) (`summary()` adds
-#' `Se` and `Sp`). `print()` and `summary()` sort the rows by threshold, so
-#' that the models are side by side; `as.data.frame()` keeps the order of the
-#' estimates (by model, then threshold).
+#' (net false positives avoided against treat all; see [nb_val()]);
+#' `summary()` and `as.data.frame()` add the sensitivity and specificity (`Se`,
+#' `Sp`), and `as.data.frame()`, for a binary outcome, the counts `TP`, `FP`,
+#' `FN` and `TN` (also in `$counts`). `print()` and `summary()` sort the rows
+#' by threshold, so that the models are side by side; `as.data.frame()` keeps
+#' the order of the estimates (by model, then threshold). The methods of the
+#' value-of-information results work in the same way (see "One layout" in
+#' [summary.voipred_voi]).
 #'
 #' With credible intervals (`nb_val(interval = )`), `print()` and `summary()`
-#' show the interval of `NB_model` and of `delta_NB` after each of them, e.g.
-#' `95% CrI (0.0208, 0.0596)`, the header says how they were computed, and
-#' `as.data.frame()` has the bounds (`NB_model_lower`, `NB_model_upper`, ...);
-#' `plot(bands = TRUE)` draws them as bands. With subgroups, the subgroup
+#' show the interval of `NB_model` and of `delta_NB` in a column after each of
+#' them, named by the level and the quantity, e.g. `95% CrI (NB_model)`, with
+#' values like `(0.0208, 0.0596)`; the header says how they were computed.
+#' The intervals of `NB_all` and `net_FP_avoided` are not printed (the table
+#' would not fit; the line under it says so). The table of `summary()`
+#' (`summary(res)$table`) and `as.data.frame()` have every bound as a number
+#' (`NB_model_lower`, `NB_model_upper`, `NB_all_lower`, ...,
+#' `net_FP_avoided_upper`); `plot(bands = TRUE)` draws them as bands. With
+#' subgroups, the subgroup
 #' differences in net benefit get their intervals too: `summary()` shows them
 #' after each difference, e.g. `95% CrI (male)`, `as.data.frame()` has
 #' `diff_NB_lower` and `diff_NB_upper`, and
@@ -68,23 +77,30 @@
 #'   always per patient. The
 #'   default can be set once with `options(voipred.per = 100000)`.
 #' @param row.names,optional Not used (as in [as.data.frame()]).
-#' @param ... Not used.
+#' @param ... Not used: an argument that the method does not have is an error
+#'   (e.g. `unit`, which is for EVPI and EVSI: here the net false positives
+#'   avoided are the column `net_FP_avoided`).
 #' @return `summary()`: an object of class `summary.voipred_nb`, printed as
-#'   shown: the best strategy at each threshold, the largest `delta_NB` of
-#'   each model, and the table (columns `threshold`, `model`, `Se`, `Sp`,
-#'   `NB_model`, `NB_all`, `NB_none`, `delta_NB`, `net_FP_avoided`); with
+#'   shown, a list with the same elements as every summary of voipred:
+#'   `header`; `lines` (the best strategy at each threshold, and the largest
+#'   `delta_NB` of each model); `table` (columns `threshold`, `model`, `Se`,
+#'   `Sp`, `NB_model`, `NB_all`, `NB_none`, `delta_NB`, `net_FP_avoided`, and
+#'   with credible intervals the bounds, as numbers); `subgroups` (`NULL`
+#'   without subgroups); and `all_rows`. With
 #'   subgroups, its `subgroups` element has the lines of the report, the table
 #'   of the checks (`table`: `diff_NB_<subgroup>`, `diff_NB_population`,
-#'   `same_sign`, `K`, with `k` also `diff_utility` and `consistent`, and with
+#'   `signs` (`"same"` or `"opposite"`), `K`, with `k` also `diff_utility` and `consistent`, and with
 #'   credible intervals `diff_NB_<subgroup>_lower` and `_upper`;
 #'   `diff_NB_population_lower` and `_upper` are from the draws of the whole
 #'   sample, so they are given only when `shares` is not set) and the
-#'   comparator used. `as.data.frame()`: the
-#'   `estimates` data frame (columns `threshold`, `model`, `NB_model`,
+#'   comparator used. `as.data.frame()`: the complete table, the
+#'   `estimates` (columns `threshold`, `model`, `NB_model`,
 #'   `NB_all`, `NB_none`, `delta_NB`, `net_FP_avoided`, with credible intervals
-#'   also the bounds). With subgroups, one row per threshold, model and
-#'   subgroup, with the columns `subgroup` (`"All"` for the whole sample), `n`,
-#'   and the same differences as `summary()`: `comparator` (the comparator's
+#'   also the bounds) with `Se` and `Sp` after `model` and, for a binary
+#'   outcome, `TP`, `FP`, `FN` and `TN` at the end. With subgroups, one row per
+#'   threshold, subgroup and model, with the columns `subgroup` (`"All"` for
+#'   the whole sample) and `n` after `threshold` (as in the tables of [evpi()]
+#'   and [evsi()]), and the same differences as `summary()`: `comparator` (the comparator's
 #'   name at that threshold) and `diff_NB`, the difference in net benefit
 #'   against it in that subgroup (in the rows of `"All"`, the share-weighted
 #'   population difference; `NA` in the rows of a model that is itself the
@@ -92,8 +108,15 @@
 #'   `diff_NB_upper`. `delta_NB` remains the difference against each group's
 #'   own best default strategy, so it can differ from `diff_NB`.
 #' @details The best strategy at a threshold is the model with the largest
-#'   `delta_NB` if it is positive, otherwise treat all if its net benefit is
-#'   positive, otherwise treat none. For a binary outcome, sensitivity and
+#'   `delta_NB` if it is positive, otherwise `"Treat All"` if its net benefit is
+#'   positive, otherwise `"Treat None"`.
+#'
+#'   `"All"` and "population": in the tables, `"All"` is the whole validation
+#'   sample. The population difference of the subgroup checks
+#'   (`diff_NB_population`, "Population" in `plot(type = "subgroups")`) is the
+#'   sum of the subgroup differences weighted by `shares`: the whole sample's
+#'   when `shares` is not set, a target population with other subgroup sizes
+#'   otherwise. For a binary outcome, sensitivity and
 #'   specificity are posterior means (the observed proportions with the default
 #'   improper prior). For survival and competing-risks outcomes they are those
 #'   of the event by the horizon, from the same estimates as the net benefit:
@@ -123,14 +146,14 @@ NULL
 #' @rdname summary.voipred_nb
 #' @export
 print.voipred_nb <- function(x, n = 10, per = getOption("voipred.per", 1), ...) {
+  check_no_dots(list(...), "print()", "`n` and `per`", hints = nb_hints)
   per <- check_per(per)
   if (!is.null(x$interval)) interval_warning()
   cat(with_per(nb_header(x), per), "\n\n", sep = "")
   e <- scale_cols(by_threshold(x$estimates, "model", x$models), nb_cols, per)
-  tab <- e[, c("threshold", "model", "NB_model", "NB_all", "NB_none", "delta_NB",
-               "net_FP_avoided")]
-  print_rows(with_ci(tab, e, x$interval), n, "use summary() or as.data.frame()",
+  print_rows(ci_columns(e, x$interval$level), n, "use summary() or as.data.frame()",
              per_threshold = TRUE)
+  ci_note(x$interval)
   if (!is.null(x$subgroups))
     cat("# Subgroups (", x$subgroups$variable, "): ",
         paste(levels(x$subgroups$group), collapse = ", "),
@@ -138,25 +161,38 @@ print.voipred_nb <- function(x, n = 10, per = getOption("voipred.per", 1), ...) 
   invisible(x)
 }
 
-# A table with the credible interval of NB_model and of delta_NB (from e, the
-# estimates of the same rows) after each of them, as text, e.g. "(0.0208,
-# 0.0596)", with the decimals of the column.
-with_ci <- function(tab, e, interval) {
-  if (is.null(interval)) return(tab)
-  name <- paste0(format(100 * interval$level, trim = TRUE), "% CrI")
-  out <- tab
-  for (k in c("NB_model", "delta_NB")) {
-    i <- match(k, names(out))
-    txt <- ci_text(e[[paste0(k, "_lower")]], e[[paste0(k, "_upper")]], e[[k]])
-    out <- cbind(out[seq_len(i)], stats::setNames(data.frame(txt), name),
-                 out[-seq_len(i)])
+# A table as printed: the credible interval of NB_model and of delta_NB (their
+# bounds are the numeric columns <column>_lower and <column>_upper of the
+# table) as one text column after each of them, e.g. "(0.0208, 0.0596)", named
+# by the level and the column, e.g. "95% CrI (NB_model)". The other bounds
+# (NB_all, net_FP_avoided) are not printed: they stay in the table of
+# summary() and in as.data.frame() (ci_note() says so).
+ci_columns <- function(tab, level, show = c("NB_model", "delta_NB")) {
+  bounds <- grepl("_(lower|upper)$", names(tab))
+  if (is.null(level) || !any(bounds)) return(tab[, !bounds, drop = FALSE])
+  for (k in show) {
+    lo <- paste0(k, "_lower")
+    hi <- paste0(k, "_upper")
+    if (!all(c(k, lo, hi) %in% names(tab))) next
+    i <- match(k, names(tab))
+    name <- paste0(format(100 * level, trim = TRUE), "% CrI (", k, ")")
+    txt <- ci_text(tab[[lo]], tab[[hi]], tab[[k]])
+    tab <- cbind(tab[seq_len(i)], stats::setNames(data.frame(txt), name),
+                 tab[-seq_len(i)])
   }
-  names(out) <- make.unique(names(out), sep = " ")
-  names(out)[names(out) == paste(name, "1")] <- name
-  out
+  tab[, !grepl("_(lower|upper)$", names(tab)), drop = FALSE]
+}
+
+# The line under a printed table with intervals: where the other bounds are.
+ci_note <- function(interval) {
+  if (!is.null(interval))
+    cat("# Intervals of NB_all and net_FP_avoided (and all the bounds as numbers): ",
+        "as.data.frame()\n", sep = "")
 }
 
 ci_text <- function(lo, hi, ref) {
+  lo[!is.na(lo) & abs(lo) < 1e-12] <- 0            # no "-0.0000"
+  hi[!is.na(hi) & abs(hi) < 1e-12] <- 0
   m <- suppressWarnings(max(abs(c(ref, lo, hi)[is.finite(c(ref, lo, hi))])))
   dec <- if (!is.finite(m) || m == 0) 4 else min(10, max(0, 4 - floor(log10(m)) - 1))
   out <- paste0("(", formatC(lo, format = "f", digits = dec), ", ",
@@ -170,6 +206,8 @@ ci_text <- function(lo, hi, ref) {
 summary.voipred_nb <- function(object, thresholds = NULL,
                                per = getOption("voipred.per", 1),
                                comparator = NULL, k = NULL, shares = NULL, ...) {
+  check_no_dots(list(...), "summary()",
+                "`thresholds`, `per`, `comparator`, `k` and `shares`", hints = nb_hints)
   per <- check_per(per)
   if (is.null(object$subgroups) && (!missing(comparator) || !is.null(k) || !is.null(shares)))
     stop("`comparator`, `k` and `shares` are for subgroups: compute the result with ",
@@ -179,13 +217,10 @@ summary.voipred_nb <- function(object, thresholds = NULL,
   M <- length(object$models)
   z <- nb_thresholds(object)
   Z <- length(z)
-  ss <- if (object$outcome$type == "binary") sens_spec(object)
-        else if (object$outcome$censoring == "cipcw") sens_spec_cipcw(object)
-        else sens_spec_km(object)
-  tab <- data.frame(threshold = e$threshold, model = e$model, Se = ss$Se, Sp = ss$Sp,
-                    NB_model = e$NB_model, NB_all = e$NB_all, NB_none = e$NB_none,
-                    delta_NB = e$delta_NB, net_FP_avoided = e$net_FP_avoided)
-  es <- scale_cols(e, nb_cols, per)
+  ss <- sens_spec_of(object)
+  # the estimates (with the bounds of the credible intervals, as numbers) and
+  # the sensitivity and specificity
+  tab <- cbind(e[, 1:2], Se = ss$Se, Sp = ss$Sp, e[, -(1:2), drop = FALSE])
   best <- best_strategy(object)
   o <- order(z)
   largest <- vapply(object$models, function(m) {
@@ -209,23 +244,27 @@ summary.voipred_nb <- function(object, thresholds = NULL,
     zs <- unique(st$threshold)[select_rows(unique(st$threshold), thresholds)]
     st <- st[vapply(st$threshold, function(t) any(abs(t - zs) < 1e-9), logical(1)), ,
              drop = FALSE]
+    # by threshold, then model, as the table above
+    st <- st[order(st$threshold, match(st$model, object$models)), , drop = FALSE]
+    rownames(st) <- NULL
     sub <- list(lines = subgroup_lines(chk), table = st, check = chk,
                 level = object$interval$level)
   }
-  structure(list(header = with_per(nb_header(object), per), subgroups = sub,
-                 best = paste("Best strategy:", segments_text(z[o], best[o])),
-                 largest = largest,
-                 table = with_ci(scale_cols(tab[rows, , drop = FALSE], nb_cols, per),
-                                 es[rows, , drop = FALSE], object$interval),
-                 all_rows = is.null(thresholds)),
-            class = "summary.voipred_nb")
+  tab <- scale_cols(tab[rows, , drop = FALSE], nb_cols, per)
+  rownames(tab) <- NULL
+  structure(list(header = with_per(nb_header(object), per),
+                 lines = c(paste("Best strategy:", segments_text(z[o], best[o])), largest),
+                 table = tab, subgroups = sub, all_rows = is.null(thresholds)),
+            level = object$interval$level, class = "summary.voipred_nb")
 }
 
 #' @export
 print.summary.voipred_nb <- function(x, n = 10, ...) {
-  cat(x$header, "\n", x$best, "\n", x$largest, "\n\n", sep = "")
-  print_rows(x$table, if (x$all_rows) n else Inf,
+  check_no_dots(list(...), "print()", "`n`")
+  cat(x$header, "\n", paste(x$lines, collapse = "\n"), "\n\n", sep = "")
+  print_rows(ci_columns(x$table, attr(x, "level")), if (x$all_rows) n else Inf,
              "summary(x, thresholds = ) to choose", per_threshold = TRUE)
+  if (!is.null(attr(x, "level"))) ci_note(TRUE)
   if (!is.null(x$subgroups)) {
     cat("\n", paste(x$subgroups$lines, collapse = "\n"), "\n\n", sep = "")
     print_rows(subgroup_ci_text(x$subgroups$table, x$subgroups$level),
@@ -258,12 +297,14 @@ subgroup_ci_text <- function(tab, level) {
 as.data.frame.voipred_nb <- function(x, row.names = NULL, optional = FALSE,
                                      per = getOption("voipred.per", 1),
                                      comparator = NULL, shares = NULL, ...) {
+  check_no_dots(list(...), "as.data.frame()", "`per`, `comparator` and `shares`",
+                allow = "stringsAsFactors", hints = nb_hints)
   per <- check_per(per)
   if (is.null(x$subgroups) && (!missing(comparator) || !is.null(shares)))
     stop("`comparator` and `shares` are for subgroups: compute the result with ",
          "nb_val(subgroup = ).", call. = FALSE)
   if (!is.null(x$interval)) interval_warning()
-  e <- x$estimates
+  e <- nb_export(x)
   cols <- nb_cols
   if (!is.null(x$subgroups)) {
     # the whole sample ("All") and each subgroup (its own complete result, with
@@ -271,9 +312,11 @@ as.data.frame.voipred_nb <- function(x, row.names = NULL, optional = FALSE,
     sg <- x$subgroups
     n_of <- function(r) if (is.null(r$weights)) r$outcome$n else sum(r$weights)
     parts <- c(list(All = x), sg$results)
+    # `subgroup` and `n` after the threshold, as in the tables of evpi() and evsi()
     e <- do.call(rbind, lapply(names(parts), function(nm) {
-      d <- parts[[nm]]$estimates
-      cbind(d[, 1:2], subgroup = nm, n = n_of(parts[[nm]]), d[, -(1:2), drop = FALSE])
+      d <- nb_export(parts[[nm]])
+      cbind(d[, 1, drop = FALSE], subgroup = nm, n = n_of(parts[[nm]]),
+            d[, -1, drop = FALSE])
     }))
     e$subgroup <- factor(e$subgroup, levels = c("All", levels(sg$group)))
     rownames(e) <- NULL
@@ -299,63 +342,116 @@ as.data.frame.voipred_nb <- function(x, row.names = NULL, optional = FALSE,
         e$diff_NB_upper[i] <- tm[[paste0(k, "_upper")]][j]
       }
     }
+    # the counts (binary outcome) stay at the end
+    cn <- intersect(c("TP", "FP", "FN", "TN"), names(e))
+    e <- e[, c(setdiff(names(e), cn), cn)]
     cols <- c(cols, "diff_NB", "diff_NB_lower", "diff_NB_upper")
   }
   add_per_cols(e, cols, per)
 }
+
+# The complete table of a result of nb_val(): its estimates, with the
+# sensitivity and specificity after the model and, for a binary outcome, the
+# counts of true and false positives and negatives at the end.
+nb_export <- function(r) {
+  e <- r$estimates
+  ss <- sens_spec_of(r)
+  out <- cbind(e[, 1:2], Se = ss$Se, Sp = ss$Sp, e[, -(1:2), drop = FALSE])
+  if (!is.null(r$counts)) {
+    i <- match(paste(e$threshold, e$model), paste(r$counts$threshold, r$counts$model))
+    out <- cbind(out, r$counts[i, c("TP", "FP", "FN", "TN"), drop = FALSE])
+  }
+  rownames(out) <- NULL
+  out
+}
+
+sens_spec_of <- function(x) {
+  if (x$outcome$type == "binary") sens_spec(x)
+  else if (identical(x$outcome$censoring, "cipcw")) sens_spec_cipcw(x)
+  else sens_spec_km(x)
+}
+
+# What to say when an argument of the value-of-information methods is given
+# to a method of nb_val().
+nb_hints <- c(unit = paste("For a result of nb_val(), the net false positives avoided are the",
+                           "column `net_FP_avoided`, and plot(type = \"fp_avoided\") draws them."))
 
 # ---- value of information ----------------------------------------------------
 
 #' Summarise value-of-information results
 #'
 #' `print()` shows the results at the first thresholds; `summary()` gives the
-#' main findings:
+#' main findings in words, and a table:
 #' * EVPI ([evpi()], `e`): where EVPI is positive and where it is largest, and
 #'   EVPI and relative EVPI at each threshold;
-#' * P(useful) (`e$p_useful`, from [evpi()]): the thresholds where P(useful) is
-#'   above 0.95, between 0.5 and 0.95, and below 0.5, and with `thresholds`,
-#'   P(useful) at each of them;
+#' * P(useful) (`e$p_useful`, from [evpi()]): for each model, the thresholds
+#'   where P(useful) is above 0.95, between 0.5 and 0.95, and below 0.5, and
+#'   P(useful) at each threshold;
 #' * P(best) (`e$p_best`, from [evpi()]): the most likely best strategy along
-#'   the thresholds, and P(best) of each strategy;
+#'   the thresholds, and at each threshold that strategy and its P(best)
+#'   (`print()` and `as.data.frame()` have P(best) of every strategy);
 #' * EVSI ([evsi()]): the share of EVPI that a future study of each size
-#'   recovers (EVSI / EVPI), at the thresholds with the largest EVPI.
+#'   recovers at the threshold with the largest EVPI, and at each threshold
+#'   EVSI, EVPI and that share (`EVSI_share`, EVSI / EVPI, printed in percent;
+#'   `NA`, printed "-", where EVPI is 0).
 #'
 #' `as.data.frame()` returns the full results (the `estimates`).
 #'
-#' The tables have the same layout everywhere: one row per threshold and
-#' model (P(useful)), strategy (P(best)) or future sample size
-#' (`evsi()`), in a column of that name, with the values in columns of fixed
-#' names (`p_useful`, `p_best`, `EVSI` and `EVPI`); `evpi()` has one row per
-#' threshold. `print()` and `summary()` sort the rows by threshold, and print
-#' the first `n` thresholds.
+#' **One layout.** The methods of every result of voipred work in the same
+#' way (also those of [nb_val()], see [summary.voipred_nb()]):
+#' * the tables have one row per threshold, or per threshold and model
+#'   (P(useful)), strategy (P(best), `ENB`) or future sample size ([evsi()]),
+#'   in a column of that name, with the values in columns of fixed names
+#'   (`EVPI`, `rEVPI`, `p_useful`, `p_best`, `EVSI`, `ENB`). With subgroups,
+#'   `as.data.frame()` has the columns `subgroup` (`"All"` for the whole
+#'   sample) and `n` (its number of patients) after `threshold`;
+#' * `print()` and `summary()` sort the rows by threshold and print the first
+#'   `n` thresholds; the line under the table says how many more there are;
+#' * `summary()` returns a list with the same elements for every result:
+#'   `header` (what was computed), `lines` (the findings in words), `table`
+#'   (a data frame of numbers, never text), `subgroups` (`NULL` without
+#'   subgroups; otherwise a list with the same `lines` and `table` for the
+#'   subgroups) and `all_rows` (whether the table has every threshold);
+#' * the strategies are named `"Treat All"` and `"Treat None"` everywhere, and
+#'   listed after the models;
+#' * an argument that a method does not have is an error (e.g. `per` for
+#'   P(useful), a probability), not silently ignored.
 #'
 #' @param object,x A result of [evpi()] or [evsi()], or the P(useful) or P(best)
 #'   of a result `e` of [evpi()] (`e$p_useful`, `e$p_best`).
-#' @param thresholds Optional thresholds to show (among those of the result).
-#'   Default: all (the first 10 are printed); for `evsi()`, the 3 with the
-#'   largest EVPI; for P(useful), none (only the bands), and with
-#'   `thresholds` also P(useful) at each of them.
+#' @param thresholds Optional thresholds to show in the table (among those of
+#'   the result). Default: all, of which the first 10 are printed.
 #' @param n Number of thresholds printed. Default 10.
 #' @param unit The unit of EVPI and EVSI: `"tp"` (default), net true
 #'   positives, the unit of net benefit; or `"fp_avoided"`, net false positives
 #'   avoided, i.e. divided by the threshold odds \eqn{t/(1-t)} (as the gain of a
 #'   model over treat all is converted into net false positives avoided; not
 #'   defined at a threshold of 0). The header (and the y axis) says so;
-#'   `as.data.frame(unit = "fp_avoided")` adds the converted columns (`EVPI_fp_avoided`,
-#'   `EVSI_fp_avoided`) to the per-patient ones.
+#'   `as.data.frame(unit = "fp_avoided")` adds the converted columns
+#'   (`EVPI_FP_avoided`, `EVSI_FP_avoided`, named like `net_FP_avoided` of
+#'   [nb_val()]) to the per-patient ones.
 #' @param per Scale of EVPI and EVSI: the number of patients they are
 #'   expressed per. Default 1 (per patient); e.g. `per = 100000` gives the
 #'   expected gain in net true positives per 100,000 patients. `print()` and
 #'   `summary()` show `EVPI` (and `EVSI`) on that scale, and the header says
 #'   so; `as.data.frame()` keeps the per-patient columns and adds the scaled
 #'   ones, named `<column>_per_<per>` (e.g. `EVPI_per_100000`). Relative EVPI
-#'   and the probabilities (P(useful), P(best), EVSI / EVPI) have no unit and
+#'   and the probabilities (P(useful), P(best), `EVSI_share`) have no unit and
 #'   are never scaled. The result itself is always per patient. The default
 #'   can be set once with `options(voipred.per = 100000)`.
+#' @param what For `as.data.frame()` of a result of [evpi()], which table:
+#'   `"EVPI"` (default: `ENB_current`, `ENB_perfect`, `EVPI`, `rEVPI` at each
+#'   threshold), `"ENB"` (the expected net benefit of every strategy, columns
+#'   `threshold`, `strategy`, `ENB`; also `e$ENB`), `"p_useful"` or `"p_best"`
+#'   (the same as `as.data.frame(e$p_useful)` and `as.data.frame(e$p_best)`).
+#'   With subgroups, every table has the whole sample and each subgroup.
 #' @param row.names,optional Not used (as in [as.data.frame()]).
-#' @param ... Not used.
-#' @return `summary()`: an object of class `summary.<class>`, printed as shown.
-#'   `as.data.frame()`: the `estimates` data frame.
+#' @param ... Not used: an argument that the method does not have is an error.
+#' @return `summary()`: an object of class `summary.<class>`, a list with
+#'   `header`, `lines`, `table`, `subgroups` and `all_rows` (see "One
+#'   layout"), printed as shown.
+#'   `as.data.frame()`: the `estimates` data frame (see `what` for the other
+#'   tables of [evpi()]).
 #' @seealso [evpi()], [evsi()]
 #' @examples
 #' df_dev_binary <- gusto[1:5000, ]
@@ -391,12 +487,13 @@ NULL
 #' @export
 print.voipred_evpi <- function(x, n = 10, per = getOption("voipred.per", 1),
                                unit = c("tp", "fp_avoided"), ...) {
+  check_no_dots(list(...), "print()", "`n`, `per` and `unit`")
   per <- check_per(per)
   unit <- check_unit(unit)
   cat(voi_header("EVPI", x, per, unit), "\n\n", sep = "")
   e <- fp_units(x$estimates[, c("threshold", "EVPI", "rEVPI")], "EVPI", unit)
   print_rows(scale_cols(e, "EVPI", per), n,
-             "use summary() or as.data.frame()")
+             "use summary() or as.data.frame()", per_threshold = TRUE)
   if (!is.null(x$p_best))
     cat("# From the same draws: P(useful) in $p_useful, P(best) in $p_best\n")
   voi_subgroup_note(x, "EVPI")
@@ -408,6 +505,7 @@ print.voipred_evpi <- function(x, n = 10, per = getOption("voipred.per", 1),
 summary.voipred_evpi <- function(object, thresholds = NULL,
                                  per = getOption("voipred.per", 1), unit = c("tp", "fp_avoided"),
                                  ...) {
+  check_no_dots(list(...), "summary()", "`thresholds`, `per` and `unit`")
   per <- check_per(per)
   unit <- check_unit(unit)
   e <- fp_units(object$estimates, "EVPI", unit)
@@ -422,18 +520,31 @@ summary.voipred_evpi <- function(object, thresholds = NULL,
   # EVPI only (as as.data.frame()); P(useful) and P(best) have their own summary()
   tab <- data.frame(threshold = e$threshold, EVPI = e$EVPI * per, rEVPI = e$rEVPI)
   rows <- select_rows(e$threshold, thresholds)
-  structure(list(header = voi_header("EVPI", object, per, unit), lines = line,
-                 table = tab[rows, , drop = FALSE], all_rows = is.null(thresholds),
-                 subgroups = voi_subgroup_summary(object, function(r)
-                   summary.voipred_evpi(r, thresholds = thresholds, per = per, unit = unit),
-                   "EVPI")),
-            class = "summary.voipred_evpi")
+  voi_summary("summary.voipred_evpi", voi_header("EVPI", object, per, unit), line,
+              tab[rows, , drop = FALSE],
+              voi_subgroup_summary(object, function(r)
+                summary.voipred_evpi(r, thresholds = thresholds, per = per, unit = unit),
+                "EVPI"),
+              is.null(thresholds))
+}
+
+# Every summary() of voipred has the same elements, in the same order:
+# `header` (one or more lines saying what was computed), `lines` (the findings
+# in words), `table` (one row per threshold, or per threshold and model,
+# strategy or future sample size), `subgroups` (NULL without subgroups: the
+# same `lines` and `table` for the subgroups) and `all_rows` (whether the
+# table has every threshold, so that print() shows only the first ones).
+voi_summary <- function(cls, header, lines, table, subgroups, all_rows) {
+  rownames(table) <- NULL
+  structure(list(header = header, lines = lines, table = table, subgroups = subgroups,
+                 all_rows = all_rows), class = cls)
 }
 
 #' @rdname summary.voipred_voi
 #' @export
 print.voipred_evsi <- function(x, n = 10, per = getOption("voipred.per", 1),
                                unit = c("tp", "fp_avoided"), ...) {
+  check_no_dots(list(...), "print()", "`n`, `per` and `unit`")
   per <- check_per(per)
   unit <- check_unit(unit)
   cat(voi_header("EVSI", x, per, unit), "\n\n", sep = "")
@@ -449,29 +560,37 @@ print.voipred_evsi <- function(x, n = 10, per = getOption("voipred.per", 1),
 summary.voipred_evsi <- function(object, thresholds = NULL,
                                  per = getOption("voipred.per", 1), unit = c("tp", "fp_avoided"),
                                  ...) {
+  check_no_dots(list(...), "summary()", "`thresholds`, `per` and `unit`")
   per <- check_per(per)
   unit <- check_unit(unit)
-  zs <- pick_thresholds(object, thresholds, n_default = 3, max_all = 3)
   e <- by_threshold(object$estimates, "future_n", object$future_n)
-  share <- e[vapply(e$threshold, function(t) any(near(zs, t)), logical(1)), , drop = FALSE]
-  share[["EVSI / EVPI"]] <- ifelse(is.finite(share$EVPI) & share$EVPI > 1e-12,
-                                   paste0(round(100 * share$EVSI / share$EVPI), "%"), "-")
-  share <- scale_cols(fp_units(share, c("EVSI", "EVPI"), unit), c("EVSI", "EVPI"), per)
-  structure(list(header = voi_header("EVSI", object, per, unit),
-                 lines = if (is.null(thresholds))
-                   "EVSI / EVPI at the thresholds with the largest EVPI:"
-                 else "EVSI / EVPI at the chosen thresholds:",
-                 table = share, all_rows = FALSE, given = !is.null(thresholds),
-                 # in the subgroups, at the same thresholds
-                 subgroups = voi_subgroup_summary(object, function(r)
-                   summary.voipred_evsi(r, thresholds = zs, per = per, unit = unit),
-                   "EVSI")),
-            class = "summary.voipred_evsi")
+  # EVSI as a share of EVPI (NA where EVPI is 0: nothing to gain)
+  e$EVSI_share <- ifelse(is.finite(e$EVPI) & e$EVPI > 1e-12, e$EVSI / e$EVPI, NA_real_)
+  # in words: at the threshold with the largest EVPI
+  pos <- is.finite(e$EVPI) & e$EVPI > 1e-12
+  line <- if (any(pos)) {
+    zt <- e$threshold[pos][which.max(e$EVPI[pos])]
+    at <- e[near(e$threshold, zt), , drop = FALSE]
+    sprintf("EVPI is largest at threshold %s: EVSI is %s of it with %s more patients",
+            fmt_zs(e$threshold)[match(TRUE, near(e$threshold, zt))],
+            paste(fmt_share(at$EVSI_share), collapse = ", "),
+            paste(format(at$future_n, big.mark = ",", trim = TRUE, scientific = FALSE),
+                  collapse = ", "))
+  } else "EVPI is 0 at every threshold: a future study cannot change the best strategy"
+  zs <- unique(e$threshold)[select_rows(unique(e$threshold), thresholds)]
+  tab <- e[vapply(e$threshold, function(t) any(near(zs, t)), logical(1)), , drop = FALSE]
+  tab <- scale_cols(fp_units(tab, c("EVSI", "EVPI"), unit), c("EVSI", "EVPI"), per)
+  voi_summary("summary.voipred_evsi", voi_header("EVSI", object, per, unit), line, tab,
+              voi_subgroup_summary(object, function(r)
+                summary.voipred_evsi(r, thresholds = thresholds, per = per, unit = unit),
+                "EVSI"),
+              is.null(thresholds))
 }
 
 #' @rdname summary.voipred_voi
 #' @export
 print.voipred_p_useful <- function(x, n = 10, ...) {
+  check_no_dots(list(...), "print()", "`n`", hints = prob_hints)
   cat(voi_header("P(useful)", x), "\n\n", sep = "")
   print_rows(by_threshold(x$estimates, "model", x$models), n,
              "use summary() or as.data.frame()", per_threshold = TRUE)
@@ -481,32 +600,30 @@ print.voipred_p_useful <- function(x, n = 10, ...) {
 #' @rdname summary.voipred_voi
 #' @export
 summary.voipred_p_useful <- function(object, thresholds = NULL, ...) {
+  check_no_dots(list(...), "summary()", "`thresholds`", hints = prob_hints)
   e <- object$estimates
-  bands <- t(vapply(object$models, function(m) {
+  # in words: for each model, the thresholds where it is probably useful,
+  # uncertain, and probably not useful
+  bands <- vapply(object$models, function(m) {
     d <- e[e$model == m, ]
     d <- d[order(d$threshold), ]
     p <- d$p_useful
-    c(segments_of(d$threshold, p > 0.95, "-"),
-      segments_of(d$threshold, p >= 0.5 & p <= 0.95, "-"),
-      segments_of(d$threshold, p < 0.5, "-"))
-  }, character(3)))
-  tab <- data.frame(model = object$models, bands, check.names = FALSE)
-  names(tab) <- c("model", "P > 0.95", "0.5 to 0.95", "P < 0.5")
-  at <- NULL
-  if (!is.null(thresholds)) {
-    e2 <- by_threshold(e, "model", object$models)
-    zs <- unique(e2$threshold)[select_rows(unique(e2$threshold), thresholds)]
-    at <- e2[e2$threshold %in% zs, , drop = FALSE]
-  }
-  structure(list(header = voi_header("P(useful)", object),
-                 lines = "Thresholds where the probability that the model is useful is:",
-                 table = tab, all_rows = FALSE, at = at),
-            class = "summary.voipred_p_useful")
+    paste0("  ", m, ": above 0.95 at ", segments_of(d$threshold, p > 0.95),
+           "; 0.5 to 0.95 at ", segments_of(d$threshold, p >= 0.5 & p <= 0.95),
+           "; below 0.5 at ", segments_of(d$threshold, p < 0.5))
+  }, character(1))
+  e2 <- by_threshold(e, "model", object$models)
+  zs <- unique(e2$threshold)[select_rows(unique(e2$threshold), thresholds)]
+  voi_summary("summary.voipred_p_useful", voi_header("P(useful)", object),
+              c("Thresholds where the probability that the model is useful is:",
+                unname(bands)),
+              e2[e2$threshold %in% zs, , drop = FALSE], NULL, is.null(thresholds))
 }
 
 #' @rdname summary.voipred_voi
 #' @export
 print.voipred_p_best <- function(x, n = 10, ...) {
+  check_no_dots(list(...), "print()", "`n`", hints = prob_hints)
   cat(voi_header("P(best)", x), "\n\n", sep = "")
   print_rows(by_threshold(x$estimates, "strategy", x$strategies), n,
              "use summary() or as.data.frame()", per_threshold = TRUE)
@@ -516,61 +633,67 @@ print.voipred_p_best <- function(x, n = 10, ...) {
 #' @rdname summary.voipred_voi
 #' @export
 summary.voipred_p_best <- function(object, thresholds = NULL, ...) {
+  check_no_dots(list(...), "summary()", "`thresholds`", hints = prob_hints)
   w <- wide(object$estimates, "strategy", "p_best", object$strategies)
   pm <- as.matrix(w[, -1, drop = FALSE])
-  most <- colnames(pm)[apply(pm, 1, which.max)]
+  top <- apply(pm, 1, which.max)
   o <- order(w$threshold)
-  e <- by_threshold(object$estimates, "strategy", object$strategies)
-  zs <- unique(e$threshold)[select_rows(unique(e$threshold), thresholds)]
-  structure(list(header = voi_header("P(best)", object),
-                 lines = paste("Most likely best:", segments_text(w$threshold[o], most[o])),
-                 table = e[e$threshold %in% zs, , drop = FALSE],
-                 all_rows = is.null(thresholds)),
-            class = "summary.voipred_p_best")
+  # the strategy most likely to be the best at each threshold, with its probability
+  tab <- data.frame(threshold = w$threshold, strategy = colnames(pm)[top],
+                    p_best = pm[cbind(seq_len(nrow(pm)), top)])[o, , drop = FALSE]
+  rows <- select_rows(tab$threshold, thresholds)
+  voi_summary("summary.voipred_p_best", voi_header("P(best)", object),
+              paste("Most likely best:", segments_text(tab$threshold, tab$strategy)),
+              tab[rows, , drop = FALSE], NULL, is.null(thresholds))
 }
 
 #' @export
-print.summary.voipred_evpi <- function(x, n = 10, ...) print_voi_summary(x, n)
+print.summary.voipred_evpi <- function(x, n = 10, ...) print_voi_summary(x, n, ...)
 
 #' @export
-print.summary.voipred_evsi <- function(x, n = 10, ...) print_voi_summary(x, n, TRUE)
+print.summary.voipred_evsi <- function(x, n = 10, ...) print_voi_summary(x, n, ...)
 
 #' @export
-print.summary.voipred_p_useful <- function(x, n = 10, ...) {
-  print_voi_summary(x, n)
-  if (!is.null(x$at)) {
-    cat("\nAt the chosen thresholds:\n\n")
-    print_rows(x$at, Inf, "", per_threshold = TRUE)
-  }
-  invisible(x)
-}
+print.summary.voipred_p_useful <- function(x, n = 10, ...) print_voi_summary(x, n, ...)
 
 #' @export
-print.summary.voipred_p_best <- function(x, n = 10, ...) print_voi_summary(x, n, TRUE)
+print.summary.voipred_p_best <- function(x, n = 10, ...) print_voi_summary(x, n, ...)
 
 #' @rdname summary.voipred_voi
 #' @export
 as.data.frame.voipred_evpi <- function(x, row.names = NULL, optional = FALSE,
                                        per = getOption("voipred.per", 1),
-                                       unit = c("tp", "fp_avoided"), ...) {
+                                       unit = c("tp", "fp_avoided"),
+                                       what = c("EVPI", "ENB", "p_useful", "p_best"), ...) {
+  check_no_dots(list(...), "as.data.frame()", "`per`, `unit` and `what`",
+                allow = "stringsAsFactors")
   unit <- check_unit(unit)
   per <- check_per(per)
-  one <- function(r) {
-    e <- r$estimates
-    if (unit == "fp_avoided") e$EVPI_fp_avoided <- fp_units(e, "EVPI", "fp_avoided")$EVPI
-    add_per_cols(e, c("ENB_current", "ENB_perfect", "EVPI", "EVPI_fp_avoided"), per)
-  }
+  if (!is.character(what) || !length(what) || !all(what %in% c("EVPI", "ENB", "p_useful", "p_best")))
+    stop("`what` must be \"EVPI\" (default), \"ENB\" (the expected net benefit of each ",
+         "strategy), \"p_useful\" or \"p_best\".", call. = FALSE)
+  what <- what[1]
+  one <- switch(what,
+    EVPI = function(r) {
+      e <- r$estimates
+      if (unit == "fp_avoided") e$EVPI_FP_avoided <- fp_units(e, "EVPI", "fp_avoided")$EVPI
+      add_per_cols(e, c("ENB_current", "ENB_perfect", "EVPI", "EVPI_FP_avoided"), per)
+    },
+    ENB = function(r) add_per_cols(r$ENB, "ENB", per),
+    function(r) r[[what]]$estimates)
   with_subgroups(x, one)
 }
 
 # as.data.frame() of EVPI or EVSI: with subgroups, the whole sample ("All")
-# and each subgroup, with a `subgroup` column after the threshold.
+# and each subgroup, with the columns `subgroup` and `n` (its number of
+# patients) after the threshold, as in as.data.frame() of nb_val().
 with_subgroups <- function(x, one) {
   if (is.null(x$subgroups)) return(one(x))
   parts <- c(list(All = x), x$subgroups$results)
   e <- do.call(rbind, lapply(names(parts), function(nm) {
     d <- one(parts[[nm]])
-    cbind(d[, 1, drop = FALSE], subgroup = nm, d[, -1, drop = FALSE])
+    cbind(d[, 1, drop = FALSE], subgroup = nm, n = voi_n(parts[[nm]]),
+          d[, -1, drop = FALSE])
   }))
   e$subgroup <- factor(e$subgroup, levels = names(parts))
   rownames(e) <- NULL
@@ -582,29 +705,45 @@ with_subgroups <- function(x, one) {
 as.data.frame.voipred_evsi <- function(x, row.names = NULL, optional = FALSE,
                                        per = getOption("voipred.per", 1),
                                        unit = c("tp", "fp_avoided"), ...) {
+  check_no_dots(list(...), "as.data.frame()", "`per` and `unit`",
+                allow = "stringsAsFactors")
   unit <- check_unit(unit)
   per <- check_per(per)
   one <- function(r) {
     e <- r$estimates
     if (unit == "fp_avoided") {
       f <- fp_units(e, c("EVSI", "EVPI"), "fp_avoided")
-      e$EVSI_fp_avoided <- f$EVSI
-      e$EVPI_fp_avoided <- f$EVPI
+      e$EVSI_FP_avoided <- f$EVSI
+      e$EVPI_FP_avoided <- f$EVPI
     }
-    add_per_cols(e, c("EVSI", "EVPI", "EVSI_fp_avoided", "EVPI_fp_avoided"), per)
+    add_per_cols(e, c("EVSI", "EVPI", "EVSI_FP_avoided", "EVPI_FP_avoided"), per)
   }
   with_subgroups(x, one)
 }
 
 #' @rdname summary.voipred_voi
 #' @export
-as.data.frame.voipred_p_useful <- function(x, row.names = NULL, optional = FALSE, ...)
+as.data.frame.voipred_p_useful <- function(x, row.names = NULL, optional = FALSE, ...) {
+  check_no_dots(list(...), "as.data.frame()", NULL,
+                allow = "stringsAsFactors", hints = prob_hints)
   x$estimates
+}
 
 #' @rdname summary.voipred_voi
 #' @export
-as.data.frame.voipred_p_best <- function(x, row.names = NULL, optional = FALSE, ...)
+as.data.frame.voipred_p_best <- function(x, row.names = NULL, optional = FALSE, ...) {
+  check_no_dots(list(...), "as.data.frame()", NULL,
+                allow = "stringsAsFactors", hints = prob_hints)
   x$estimates
+}
+
+# The number of patients of a value-of-information result (the sum of the
+# case weights, when there are any), as in as.data.frame() of nb_val().
+voi_n <- function(r) if (!is.null(r$n)) r$n else r$outcome$n
+
+# What to say when `per` or `unit` is given to a method of P(useful) or P(best).
+prob_hints <- c(per = "P(useful) and P(best) are probabilities: they have no scale (`per`).",
+                unit = "P(useful) and P(best) are probabilities: they have no unit.")
 
 # ---- internal ----------------------------------------------------------------
 
@@ -670,13 +809,8 @@ add_per_cols <- function(d, cols, per) {
 nb_header <- function(x) {
   o <- x$outcome
   paste0("Net benefit of ", paste(x$models, collapse = ", "), ": ",
-         outcome_text(o, x$weights),
-         if (o$type == "binary") {
-           if (is.null(x$weights))
-             sprintf(", %s events (%s)", fmt_count(o$events), fmt_pct(o$prevalence))
-           else sprintf(", weighted prevalence %s", fmt_pct(o$prevalence))
-         } else sprintf(", risk by horizon %s, censoring %s", fmt_pct(o$prevalence),
-                        censoring_text(x)),
+         outcome_text(o, x$weights), prevalence_text(o, !is.null(x$weights)),
+         if (o$type != "binary") paste0(", censoring ", censoring_text(x)),
          ", prior ", prior_text(x$prior),
          if (!is.null(x$interval))
            paste0("; ", format(100 * x$interval$level, trim = TRUE), "% credible intervals ",
@@ -692,6 +826,17 @@ outcome_text <- function(o, weights = NULL) {
                        format(o$horizon), ", n = ", o$n, w))
 }
 
+# The events and the prevalence (binary), or the risk by the horizon, as in
+# every header: ", 35 events (7.0%)".
+prevalence_text <- function(o, weighted = FALSE) {
+  if (is.null(o$prevalence)) return("")
+  if (o$type == "binary") {
+    if (!weighted && !is.null(o$events))
+      sprintf(", %s events (%s)", fmt_count(o$events), fmt_pct(o$prevalence))
+    else sprintf(", weighted prevalence %s", fmt_pct(o$prevalence))
+  } else sprintf(", risk by horizon %s", fmt_pct(o$prevalence))
+}
+
 censoring_text <- function(x) {
   if (!identical(x$outcome$censoring, "cipcw")) return("KM")
   m <- x$cipcw$control$model
@@ -701,10 +846,14 @@ censoring_text <- function(x) {
 # The first line of print() and summary() of the value-of-information results.
 voi_header <- function(what, x, per = 1, unit = "tp") {
   evsi <- what == "EVSI"
-  # the strategies compared: the models, treat all and treat none
-  first <- paste0(what, ": ", paste(c(x$models, "Treat All", "Treat None"), collapse = ", "),
+  # the strategies compared: the models, Treat All and Treat None (P(useful)
+  # is about the models only)
+  first <- paste0(what, ": ",
+                  paste(c(x$models, if (what != "P(useful)") c("Treat All", "Treat None")),
+                        collapse = ", "),
                   "; ",
                   outcome_text(x$outcome, if (isTRUE(x$case_weights)) TRUE),
+                  prevalence_text(x$outcome, isTRUE(x$case_weights)),
                   if (!is.null(x$censoring)) paste0(", censoring ", x$censoring),
                   if (!evsi) paste0(", prior ", prior_text(x$prior)), ", ",
                   x$n_sim, if (x$draws == "posterior") " posterior draws" else
@@ -734,12 +883,13 @@ voi_header <- function(what, x, per = 1, unit = "tp") {
          "Future study: ", sizes, " more patients, ", after)
 }
 
-print_voi_summary <- function(x, n, per_threshold = FALSE) {
+print_voi_summary <- function(x, n = 10, ...) {
+  check_no_dots(list(...), "print()", "`n`")
   cat(x$header, "\n", sep = "")
   if (length(x$lines)) cat(x$lines, sep = "\n")
   cat("\n")
   print_rows(x$table, if (x$all_rows) n else Inf, "summary(x, thresholds = ) to choose",
-             per_threshold = per_threshold)
+             per_threshold = TRUE)
   if (!is.null(x$subgroups)) {
     cat("\n", paste(x$subgroups$lines, collapse = "\n"), "\n\n", sep = "")
     print_rows(x$subgroups$table, if (x$all_rows) n else Inf,
@@ -756,8 +906,7 @@ voi_subgroup_summary <- function(object, summarise, what) {
   sums <- lapply(sg$results, summarise)
   lines <- c(paste0(what, " within each subgroup (", sg$variable, "), each from its own ",
                     "data and draws:"),
-             if (what == "EVPI")
-               paste0("  ", names(sums), ": ", vapply(sums, function(s) s$lines[1], "")))
+             paste0("  ", names(sums), ": ", vapply(sums, function(s) s$lines[1], "")))
   tab <- do.call(rbind, lapply(names(sums), function(nm) {
     t <- sums[[nm]]$table
     cbind(t[, 1, drop = FALSE], subgroup = nm, t[, -1, drop = FALSE])
@@ -802,6 +951,7 @@ print_rows <- function(tab, n, hint, per_threshold = FALSE) {
     if (!is.numeric(v)) next
     shown[[k]] <- if (k == "threshold") fmt_zs(v)
                   else if (k == "future_n") format(v, big.mark = ",", trim = TRUE, scientific = FALSE)
+                  else if (k == "EVSI_share") fmt_share(v)
                   else if (k %in% probs) fmt_values(v, 3, TRUE)
                   else fmt_values(v, 4)
   }
@@ -853,7 +1003,7 @@ best_strategy <- function(x) {
     dj <- d[j, ]
     if (anyNA(dj)) return(NA_character_)
     if (max(dj) > 1e-12) x$models[which.max(dj)]
-    else if (all[j] > 1e-12) "treat all" else "treat none"
+    else if (all[j] > 1e-12) "Treat All" else "Treat None"
   }, character(1))
 }
 
@@ -943,3 +1093,5 @@ fmt_values <- function(v, digits, fixed = FALSE) {
 fmt_num <- function(v) format(signif(v, 4), trim = TRUE, scientific = FALSE, big.mark = ",")
 fmt_pct <- function(p) paste0(format(round(100 * p, 1), nsmall = 1, trim = TRUE), "%")
 fmt_count <- function(k) format(round(k), trim = TRUE)
+# EVSI as a share of EVPI: "18%" ("-" where EVPI is 0).
+fmt_share <- function(v) ifelse(is.finite(v), paste0(round(100 * v), "%"), "-")
