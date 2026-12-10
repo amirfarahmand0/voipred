@@ -23,6 +23,16 @@
 
 ## New features
 
+* `evpi_val()`, `mu_max_trunc_bvn()` and `calc_NB_moments()` have moved here
+  from the predtools package, where they are now defunct. `evpi_val()` keeps
+  predtools' arguments and output, so code written for it (e.g. that of
+  Sadatsafavi et al. 2023, Medical Decision Making) runs unchanged, including
+  the asymptotic method (2D unit normal loss integral, by Tae Yoon (Harry)
+  Lee). Three fixes: `method` defaults to `"bootstrap"` (calling without it
+  gave an error); with `weights`, the asymptotic net benefit is a weighted
+  mean; and a failed integral gives `NA` with a warning instead of 0. voipred
+  now imports mvtnorm.
+
 * Several models in one call of `nb_val()`, as a list that can mix fitted
   models, column names and vectors of risks. `print()`, `summary()`, `plot()`
   and the value-of-information functions compare all of them; the models are

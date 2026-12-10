@@ -14,6 +14,9 @@
 #'   (`$p_best`).
 #' * [evsi()]: expected value of sample information of a future validation
 #'   study of a given size.
+#' * [evpi_val()]: EVPI with the interface of the predtools package (moved
+#'   from there), including the asymptotic method ([mu_max_trunc_bvn()],
+#'   [calc_NB_moments()]).
 #' * [k_value()]: the subgroup check from published differences in net
 #'   benefit, without patient data.
 #' * Priors for a binary outcome: [nb_improper()], [nb_uniform()],

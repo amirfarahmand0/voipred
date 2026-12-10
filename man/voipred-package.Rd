@@ -22,6 +22,9 @@ each model is useful (\verb{$p_useful}) and that each strategy is the best
 (\verb{$p_best}).
 \item \code{\link[=evsi]{evsi()}}: expected value of sample information of a future validation
 study of a given size.
+\item \code{\link[=evpi_val]{evpi_val()}}: EVPI with the interface of the predtools package (moved
+from there), including the asymptotic method (\code{\link[=mu_max_trunc_bvn]{mu_max_trunc_bvn()}},
+\code{\link[=calc_NB_moments]{calc_NB_moments()}}).
 \item \code{\link[=k_value]{k_value()}}: the subgroup check from published differences in net
 benefit, without patient data.
 \item Priors for a binary outcome: \code{\link[=nb_improper]{nb_improper()}}, \code{\link[=nb_uniform]{nb_uniform()}},

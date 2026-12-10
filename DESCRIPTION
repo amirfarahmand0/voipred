@@ -28,6 +28,7 @@ Imports:
     insight,
     ggplot2 (>= 3.4.0),
     Rcpp,
+    mvtnorm,
     riskRegression (>= 2026.3.11),
     patchwork
 LinkingTo:
