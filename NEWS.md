@@ -89,6 +89,6 @@
 * The joint posterior of several models stops with a message before it would
   need more than about 2 GB of memory.
 * The decision curve drawn above a value-of-information panel
-  (`plot(res, evpi = , evsi = )`) keeps the threshold labels under its own x
-  axis, so thresholds can be read off the decision curve; the axis title is
-  still shown once, under the bottom panel.
+  (`plot(res, evpi = , evsi = )`) keeps its own x axis, with the threshold
+  labels and the "Threshold probability" title, so thresholds can be read off
+  the decision curve as well as off the panel below.

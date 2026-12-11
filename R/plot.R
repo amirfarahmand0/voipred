@@ -391,15 +391,10 @@ render_plot <- function(specs, interactive, heights = NULL) {
          "patchwork package. Install it with install.packages(\"patchwork\"), or use ",
          "`interactive = TRUE`.", call. = FALSE)
   xr <- range(unlist(lapply(specs, function(sp) sp$data$x)))
-  plots <- lapply(seq_along(specs), function(i) {
-    p <- render_gg(specs[[i]], xlim = xr)
-    # the panels share the x axis: its title only under the bottom one. Every
-    # panel keeps its tick labels, so thresholds can be read under the decision
-    # curve too
-    if (i < length(specs))
-      p <- p + theme(axis.title.x = element_blank())
-    p
-  })
+  # the panels are drawn over the same range of thresholds, and each one keeps
+  # its own x axis (tick labels and title), so thresholds can be read under the
+  # decision curve as well as under the panel below
+  plots <- lapply(specs, render_gg, xlim = xr)
   # each panel keeps its own legend, on its right
   Reduce(`/`, plots) + patchwork::plot_layout(heights = heights)
 }
