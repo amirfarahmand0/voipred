@@ -185,7 +185,8 @@ test_that("static and interactive plots share one look, with the legend on the r
   expect_equal(w$yaxis$tickformat, "~g")
   skip_if_not_installed("patchwork")
   st <- plot(s$r1, evpi = s$e1, evsi = s$o)
-  expect_s3_class(st[[1]]$theme$axis.text.x, "element_blank")    # shared x axis
+  expect_s3_class(st[[1]]$theme$axis.title.x, "element_blank")   # shared x axis: one title
+  expect_false(inherits(st[[1]]$theme$axis.text.x, "element_blank"))  # tick labels on each panel
   expect_false(identical(st$patches$layout$guides, "collect"))   # a legend per panel
   skip_if_not(utils::packageVersion("plotly") >= "4.11.0")
   b <- plotly::plotly_build(plot(s$r1, evpi = s$e1, evsi = s$o, interactive = TRUE))$x

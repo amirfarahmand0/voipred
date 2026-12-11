@@ -393,9 +393,11 @@ render_plot <- function(specs, interactive, heights = NULL) {
   xr <- range(unlist(lapply(specs, function(sp) sp$data$x)))
   plots <- lapply(seq_along(specs), function(i) {
     p <- render_gg(specs[[i]], xlim = xr)
-    # the panels share the x axis: its labels only under the bottom one
+    # the panels share the x axis: its title only under the bottom one. Every
+    # panel keeps its tick labels, so thresholds can be read under the decision
+    # curve too
     if (i < length(specs))
-      p <- p + theme(axis.title.x = element_blank(), axis.text.x = element_blank())
+      p <- p + theme(axis.title.x = element_blank())
     p
   })
   # each panel keeps its own legend, on its right
