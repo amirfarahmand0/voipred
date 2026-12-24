@@ -1,5 +1,22 @@
 # voipred 0.0.2.9000
 
+## Documentation
+
+* The tutorial is now a set of short articles instead of one long page: Get
+  started, Net benefit and decision curves, Value of information, Prior
+  information, Choosing a prior (advanced), Survival and competing risks,
+  Subgroups, and Plots, tables and reporting. Net benefit comes first, then
+  value of information, then priors (feedback from Lasai).
+* The articles install voipred with `pak::pak()`, show tables with the gt
+  package, and show early how to smooth the curves (`smooth = TRUE`) and how
+  to change a plot with ggplot2 code.
+* On the website, function names in the articles link to the Reference pages
+  of the website (they linked to pages that do not exist).
+* voipred has a hex logo (`man/figures/logo.png`, drawn by
+  `data-raw/logo.R`).
+* The help pages of the plots say how to change a plot with ggplot2 code, and
+  that `coord_cartesian()` needs both limits.
+
 ## Breaking changes
 
 * `nb()` is renamed `nb_val()`.

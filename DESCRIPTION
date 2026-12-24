@@ -17,6 +17,9 @@ Description: Net benefit, decision curve and value of information (VoI)
     calculations for clinical prediction models, for model development and
     validation (including tutorials).
 License: GPL (>= 3)
+URL: https://amirfarahmand0.github.io/voipred/,
+    https://github.com/amirfarahmand0/voipred
+BugReports: https://github.com/amirfarahmand0/voipred/issues
 Encoding: UTF-8
 LazyData: true
 Depends: R (>= 3.5.0)
@@ -63,6 +66,7 @@ Suggests:
     rms,
     rstpm2,
     glmnet,
+    gt,
     plotly,
     htmlwidgets
 Remotes:

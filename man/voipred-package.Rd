@@ -41,6 +41,15 @@ and \link{summary.voipred_voi}, \link{plot.voipred_evpi}, \link{plot.voipred_evs
 \link{plot.voipred_p_useful} and \link{plot.voipred_p_best} for the VoI results.
 }
 
+\seealso{
+Useful links:
+\itemize{
+  \item \url{https://amirfarahmand0.github.io/voipred/}
+  \item \url{https://github.com/amirfarahmand0/voipred}
+  \item Report bugs at \url{https://github.com/amirfarahmand0/voipred/issues}
+}
+
+}
 \author{
 \strong{Maintainer}: Amirhosein Farahmand \email{amirhosein.farahmand.piruz@gmail.com}
 

@@ -48,7 +48,8 @@
 #'   `FALSE`: the whole sample. The same argument as in [plot.voipred_evsi()].
 #' @param interactive `TRUE` for an interactive plot. It needs the plotly
 #'   package, which is optional: `install.packages("plotly")`. Default `FALSE`.
-#' @return A ggplot object, or a plotly widget with `interactive = TRUE`.
+#' @return A ggplot object, which can be changed with the usual ggplot2 code
+#'   (see [plot.voipred_nb()]), or a plotly widget with `interactive = TRUE`.
 #' @seealso [evpi()], [plot.voipred_nb()]
 #' @examples
 #' df_dev_binary <- gusto[1:5000, ]
@@ -190,7 +191,8 @@ subgroup_choice <- function(subgroups, x, made_by) {
 #'   works, with a message.)
 #' @param interactive `TRUE` for an interactive plot. It needs the plotly
 #'   package, which is optional: `install.packages("plotly")`. Default `FALSE`.
-#' @return A ggplot object, or a plotly widget with `interactive = TRUE`.
+#' @return A ggplot object, which can be changed with the usual ggplot2 code
+#'   (see [plot.voipred_nb()]), or a plotly widget with `interactive = TRUE`.
 #' @seealso [evsi()], [plot.voipred_nb()]
 #' @examples
 #' df_dev_binary <- gusto[1:5000, ]
@@ -295,7 +297,8 @@ plot.voipred_evsi <- function(x, ..., thresholds = NULL, labels = NULL, colors =
 #'   not to smooth.
 #' @param interactive `TRUE` for an interactive plot. It needs the plotly
 #'   package, which is optional: `install.packages("plotly")`. Default `FALSE`.
-#' @return A ggplot object, or a plotly widget with `interactive = TRUE`.
+#' @return A ggplot object, which can be changed with the usual ggplot2 code
+#'   (see [plot.voipred_nb()]), or a plotly widget with `interactive = TRUE`.
 #' @seealso [evpi()], [plot.voipred_p_best()]
 #' @examples
 #' df_dev_binary <- gusto[1:5000, ]
@@ -386,7 +389,8 @@ plot.voipred_p_useful <- function(x, ..., labels = NULL, colors = NULL, smooth =
 #'   not to smooth.
 #' @param interactive `TRUE` for an interactive plot. It needs the plotly
 #'   package, which is optional: `install.packages("plotly")`. Default `FALSE`.
-#' @return A ggplot object, or a plotly widget with `interactive = TRUE`.
+#' @return A ggplot object, which can be changed with the usual ggplot2 code
+#'   (see [plot.voipred_nb()]), or a plotly widget with `interactive = TRUE`.
 #' @seealso [evpi()], [plot.voipred_p_useful()]
 #' @examples
 #' df_dev_binary <- gusto[1:5000, ]

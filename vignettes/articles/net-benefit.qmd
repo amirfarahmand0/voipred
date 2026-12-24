@@ -1,0 +1,266 @@
+---
+title: "Net benefit and decision curves"
+number-sections: true
+bibliography: references.bib
+knitr:
+  opts_chunk:
+    collapse: true
+    comment: "#>"
+    fig.width: 7
+    fig.height: 4.5
+    dpi: 110
+---
+
+```{r setup}
+#| include: false
+library(voipred)
+library(gt)
+fmt <- function(x, d = 3) formatC(x, format = "f", digits = d)
+pct <- function(x) paste0(round(100 * x), "%")
+```
+
+`nb_val()` computes the net benefit of a model. Here we go through its
+output step by step, with the GUSTO-I example from
+[Get started](voipred.qmd).
+
+```{r example}
+#| code-fold: true
+#| code-summary: "Code that prepares the example"
+library(voipred)
+library(gt)
+
+set.seed(2023)
+i <- sample(nrow(gusto))
+dev <- gusto[i[1:5000], ]
+val <- gusto[i[5001:5500], ]
+
+fit_full <- glm(day30 ~ age + Killip + sysbp + pulse + pmi + miloc + sex,
+                family = binomial, data = dev)
+fit_age <- glm(day30 ~ age, family = binomial, data = dev)
+val$p_full <- predict(fit_full, newdata = val, type = "response")
+val$p_age <- predict(fit_age, newdata = val, type = "response")
+```
+
+## What net benefit measures
+
+A prediction model is used to make a decision. Patients whose predicted risk
+is at or above a threshold $t$ get the intervention, and the others do not.
+The intervention can be a treatment, a test, a referral or an admission. We
+call it "treatment" throughout, as decision curve analysis usually does.
+
+Treating a patient who would have the event is a true positive. Treating a
+patient who would not is a false positive. Net benefit counts the true
+positives and subtracts the false positives, after giving them a weight
+[@vickers2006].
+
+$$NB = \frac{TP}{n} - \frac{FP}{n} \times \frac{t}{1 - t}$$
+
+The weight $t / (1 - t)$ comes from the threshold. A threshold of 10% means
+that you accept treating 9 patients without need in order to treat 1 who
+needs it. One false positive then costs one ninth of what a true positive
+gains.
+
+A model is compared with two strategies that need no model. "Treat all"
+treats every patient. "Treat none" treats no one and has a net benefit of 0.
+A model is useful at a threshold when its net benefit is higher than both.
+
+## One model
+
+`nb_val()` needs the validation data, the predicted risks, the outcome and
+the thresholds. Choose thresholds that cover the range a clinician could
+reasonably use for this decision. For 30-day mortality we take 1% to 30%.
+
+```{r nb-one}
+res_full <- nb_val(data = val,
+                   predicted_risk = "p_full",
+                   outcome = "day30",
+                   thresholds = seq(0.01, 0.30, by = 0.01),
+                   label = "Full")
+res_full
+```
+
+The first line says what was evaluated. The words "prior improper Beta(0, 0)"
+mean that no prior information was used, which is the default and gives the
+usual net benefit (see [Prior information](priors.qmd)).
+
+| Column | Meaning |
+|---|---|
+| `NB_model` | Net benefit of treating patients at or above the threshold |
+| `NB_all` | Net benefit of treating everyone |
+| `NB_none` | Net benefit of treating no one, always 0 |
+| `delta_NB` | `NB_model` minus the better of `NB_all` and `NB_none`. The model is useful where this is positive |
+| `net_FP_avoided` | The gain over treating everyone, expressed in false positives (see @sec-nfa) |
+
+```{r by-hand}
+#| include: false
+d10 <- as.data.frame(res_full)
+d10 <- d10[abs(d10$threshold - 0.10) < 1e-9, ]
+```
+
+As a check, take the threshold of 10%. The full model treats
+`r d10$TP + d10$FP` of the 500 patients. Of these, `r d10$TP` die within 30
+days (true positives) and `r d10$FP` do not (false positives). The net
+benefit is `r d10$TP`/500 − `r d10$FP`/500 × 0.10/0.90 =
+`r fmt(d10$NB_model, 4)`, the value in the table. Compared with treating no
+one, using the model is worth about `r round(1000 * d10$NB_model)` true
+positives per 1,000 patients with no false positives.
+
+`summary()` prints the main findings in words and then the table at the
+thresholds you ask for.
+
+```{r nb-one-summary}
+summary(res_full, thresholds = c(0.02, 0.05, 0.10, 0.20))
+```
+
+`plot()` draws the decision curve.
+
+```{r nb-one-plot}
+plot(res_full)
+```
+
+```{r nb-one-numbers}
+#| include: false
+ef <- res_full$estimates
+j <- which.max(ef$delta_NB)
+```
+
+The model's curve is above "Treat All" and "Treat None" at every threshold
+from 1% to 30%, so the model is useful over the whole range. Its largest
+gain over the default strategies is `r fmt(ef$delta_NB[j], 3)`, at a
+threshold of `r pct(ef$threshold[j])`. That is about
+`r round(100 * ef$delta_NB[j])` extra net true positives per 100 patients.
+
+With `type = "delta"` the plot shows this gain directly. The model is useful
+where the curve is above the dashed line at 0.
+
+```{r nb-one-delta}
+plot(res_full, type = "delta")
+```
+
+## Comparing models
+
+To compare models, give them as a list in one call.
+
+```{r nb-two}
+res <- nb_val(data = val,
+              predicted_risk = list(Full = "p_full", `Age only` = "p_age"),
+              outcome = "day30",
+              thresholds = seq(0.01, 0.30, by = 0.01))
+plot(res)
+```
+
+The table behind the plot is a data frame, so it can be shown as a formatted
+table with the gt package.
+
+```{r nb-two-table}
+summary(res, thresholds = c(0.02, 0.05, 0.10, 0.20))$table |>
+  gt() |>
+  fmt_number(columns = c(Se, Sp), decimals = 2) |>
+  fmt_number(columns = NB_model:net_FP_avoided, decimals = 3)
+```
+
+```{r nb-two-numbers}
+#| include: false
+e2 <- res$estimates
+d_age <- e2[e2$model == "Age only", ]
+age_useful <- d_age$threshold[d_age$delta_NB > 1e-12]
+```
+
+The age-only model is useful from `r pct(min(age_useful))` to
+`r pct(max(age_useful))`. The full model is useful at every threshold. Around
+5% the two models have almost the same net benefit. With 500 patients we
+cannot be sure which of the two is really better there. Measuring that
+uncertainty is the subject of [Value of information](value-of-information.qmd).
+
+## Ways to give the models
+
+`predicted_risk` accepts three kinds of input for a model.
+
+| Input | Example |
+|---|---|
+| The name of a column of `data` that holds the risks | `"p_full"` |
+| A vector of risks, one per patient | `val$p_full` |
+| A fitted model, from which voipred predicts the risks | `fit_full` |
+
+For several models, put them in a `list()`. The kinds can be mixed.
+
+```{r nb-mixed}
+res_mixed <- nb_val(data = val,
+                    predicted_risk = list(Full = fit_full, `Age only` = "p_age"),
+                    outcome = "day30",
+                    thresholds = seq(0.01, 0.30, by = 0.01))
+all.equal(res_mixed$estimates, res$estimates)
+```
+
+voipred can predict from the common model classes, such as `glm`, `coxph`
+and random forests. For any other model, either predict the risks yourself
+or pass a `predict_function` (see the help page of `nb_val()`).
+
+## Net false positives avoided {#sec-nfa}
+
+Net benefit is counted in true positives. The same result can be counted in
+false positives, which is often easier to explain when the usual practice is
+to treat everyone. The net false positives avoided are the unnecessary
+treatments that the model saves compared with treating everyone, without
+missing more patients who need treatment [@vickers2006].
+
+$$\text{net false positives avoided} = \frac{NB_{model} - NB_{all}}{t / (1 - t)}$$
+
+The column `net_FP_avoided` holds this value, and `type = "fp_avoided"` plots
+it. "Treat All" is the line at 0.
+
+```{r nfa}
+plot(res, type = "fp_avoided")
+```
+
+```{r nfa-numbers}
+#| include: false
+f03 <- e2[e2$model == "Full" & abs(e2$threshold - 0.03) < 1e-9, ]
+```
+
+At a threshold of 3%, where treating everyone is the better default, the
+full model avoids `r fmt(f03$net_FP_avoided, 2)` net false positives per
+patient. That is about `r round(100 * f03$net_FP_avoided)` unnecessary
+treatments avoided per 100 patients.
+
+## Smoother curves and your own styling
+
+Curves from a finite sample are jagged. `smooth = TRUE` draws a smoothed
+version, like the `smooth` option of the dcurves package. The estimates
+themselves do not change. Every plot is also a ggplot object, so you can
+change it with the usual ggplot2 code.
+
+```{r ggplot}
+library(ggplot2)
+
+plot(res, smooth = TRUE) +
+  labs(title = "30-day mortality after myocardial infarction",
+       x = "Risk threshold for treatment") +
+  theme_classic()
+```
+
+[Plots, tables and reporting](reporting.qmd) has more on both.
+
+## Credible intervals
+
+`nb_val()` can add credible intervals to the net benefit with
+`interval = 0.95`. We do not recommend them for deciding whether to use a
+model. The rational choice is the strategy with the highest expected net
+benefit, whether or not the difference is "significant" [@vickers2023ci].
+Whether more data could change that choice is a question for value of
+information analysis. For this reason voipred gives a warning whenever
+intervals are computed or shown.
+
+```{r ci}
+#| warning: false
+set.seed(1)
+res_int <- nb_val(data = val,
+                  predicted_risk = "p_full",
+                  outcome = "day30",
+                  thresholds = seq(0.01, 0.30, by = 0.01),
+                  label = "Full",
+                  interval = 0.95)
+plot(res_int, type = "delta", bands = TRUE)
+```
+
+## References {.unnumbered}

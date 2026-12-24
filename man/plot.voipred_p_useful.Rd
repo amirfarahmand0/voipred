@@ -32,7 +32,8 @@ not to smooth.}
 package, which is optional: \code{install.packages("plotly")}. Default \code{FALSE}.}
 }
 \value{
-A ggplot object, or a plotly widget with \code{interactive = TRUE}.
+A ggplot object, which can be changed with the usual ggplot2 code
+(see \code{\link[=plot.voipred_nb]{plot.voipred_nb()}}), or a plotly widget with \code{interactive = TRUE}.
 }
 \description{
 The plot of P(useful), \code{e$p_useful} for a result \code{e} of \code{\link[=evpi]{evpi()}} (also

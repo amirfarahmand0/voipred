@@ -1,36 +1,41 @@
-# voipred
+# voipred <img src="man/figures/logo.png" align="right" height="139" alt="voipred logo" />
 
 Decision curve analysis and value of information analysis for the validation
 of clinical prediction models (development version of voipred).
 
-## Tutorial
-
-**For how to use voipred, go to our tutorial:**
-**<https://amirfarahmand0.github.io/voipred/vignettes/voipred.html>**
-
-It walks through a complete analysis, for binary and survival outcomes: net
-benefit and decision curves, comparing models, prior information, value of
-information analysis (EVPI, P(useful), P(best), EVSI), credible intervals,
-informative censoring (cIPCW), competing risks, subgroups, and reporting. The
-[package website](https://amirfarahmand0.github.io/voipred/) also has a
-Reference page for every function.
-
 ## Installation
 
 ```r
-# install.packages("remotes")
-remotes::install_github("amirfarahmand0/voipred", upgrade = "never")
+# install.packages("pak")
+pak::pak("amirfarahmand0/voipred")
 library(voipred)
 ```
 
-Install (or update) in a new R session (RStudio: Session > Restart R): R
-cannot replace a package that is loaded, which gives the warning "package
-'voipred' is in use and will not be installed". Running it again updates
-voipred when GitHub has a newer version. The command also installs the
-packages voipred needs. Interactive plots (`interactive = TRUE`) need one
-more package, which is optional: `install.packages("plotly")`. voipred needs riskRegression
-2026.3.11 or later, and a compiler for its C++ code (Rtools on Windows, the
-Xcode command line tools on macOS).
+voipred contains C++ code, so R needs a compiler to install it. That is
+Rtools on Windows and the Xcode command line tools on macOS. Install or
+update the package in a new R session (RStudio: Session > Restart R),
+because R cannot replace a package that is loaded. Running the command again
+updates voipred when GitHub has a newer version. Interactive plots
+(`interactive = TRUE`) need the plotly package, which is optional.
+
+## Tutorial
+
+The tutorial is on the [package website](https://amirfarahmand0.github.io/voipred/).
+Start with [Get started](https://amirfarahmand0.github.io/voipred/vignettes/voipred.html),
+which runs a complete analysis in a few lines. Each of the other articles
+covers one topic.
+
+| Article | Topic |
+|---|---|
+| [Net benefit and decision curves](https://amirfarahmand0.github.io/voipred/vignettes/net-benefit.html) | Computing and reading a decision curve |
+| [Value of information](https://amirfarahmand0.github.io/voipred/vignettes/value-of-information.html) | EVPI, P(useful), P(best) and EVSI, explained from the start |
+| [Prior information](https://amirfarahmand0.github.io/voipred/vignettes/priors.html) | The Bayesian side of the package and how to set a prior |
+| [Survival and competing risks](https://amirfarahmand0.github.io/voipred/vignettes/survival.html) | Time-to-event outcomes and censoring |
+| [Subgroups](https://amirfarahmand0.github.io/voipred/vignettes/subgroups.html) | When the benefit of treatment differs between patients |
+| [Plots, tables and reporting](https://amirfarahmand0.github.io/voipred/vignettes/reporting.html) | ggplot2 changes, smoothing, tables and scales |
+| [Choosing a prior](https://amirfarahmand0.github.io/voipred/vignettes/choosing-priors.html) | What each prior does and when to use it (advanced) |
+
+The website also has a Reference page for every function.
 
 ## Guides for collaborators
 

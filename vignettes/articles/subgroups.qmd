@@ -1,0 +1,189 @@
+---
+title: "Subgroups"
+number-sections: true
+bibliography: references.bib
+knitr:
+  opts_chunk:
+    collapse: true
+    comment: "#>"
+    fig.width: 7
+    fig.height: 4.5
+    dpi: 110
+---
+
+```{r setup}
+#| include: false
+library(voipred)
+library(gt)
+pct <- function(x) paste0(round(100 * x), "%")
+```
+
+A decision curve for the whole population can point to the wrong strategy
+when the benefit of treatment differs between groups of patients
+[@wang2026]. voipred can check for that.
+
+## Why subgroups can matter
+
+Net benefit counts true positives. That is a fair summary as long as a true
+positive is worth the same in every patient. Suppose a treatment works
+better in men than in women. A true positive is then worth more in men, and
+a model that helps women but harms men could look good overall while doing
+more harm than good.
+
+We write $k$ for the worth of a true positive in a subgroup. For a
+prognostic model, $k$ can be taken as the relative risk reduction of the
+treatment in that subgroup. A treatment that lowers the risk by 28% has
+$k = 0.28$.
+
+@wang2026 propose three steps.
+
+| Step | Question | In voipred |
+|---|---|---|
+| 1 | What is the net benefit in each subgroup? | `nb_val(..., subgroup = )` |
+| 2 | Does the model help in every subgroup, or harm in every subgroup? If so, the overall conclusion is safe | `summary()` |
+| 3 | If not, could differences in $k$ reverse the overall conclusion? | `summary(..., k = )` |
+
+## Example with two age groups
+
+Each subgroup has fewer patients than the whole sample, so here we validate
+the full GUSTO-I model on 5,000 patients. The subgroups are patients younger
+than 65 and patients of 65 and over.
+
+```{r data}
+library(voipred)
+library(gt)
+
+set.seed(2023)
+i <- sample(nrow(gusto))
+dev <- gusto[i[1:5000], ]
+val_age <- gusto[i[5001:10000], ]
+
+fit_full <- glm(day30 ~ age + Killip + sysbp + pulse + pmi + miloc + sex,
+                family = binomial, data = dev)
+val_age$p_full <- predict(fit_full, newdata = val_age, type = "response")
+val_age$age_group <- factor(val_age$age >= 65, labels = c("under 65", "65 and over"))
+```
+
+### Step 1. Net benefit in each subgroup
+
+`subgroup` takes the name of a column of the data.
+
+```{r nb}
+res_age <- nb_val(data = val_age,
+                  predicted_risk = "p_full",
+                  outcome = "day30",
+                  thresholds = seq(0.01, 0.30, by = 0.01),
+                  label = "Full",
+                  subgroup = "age_group")
+plot(res_age, type = "subgroups")
+```
+
+The plot shows the difference in net benefit between the model and a
+comparator, in each subgroup and in the population. The comparator is the
+better of "Treat All" and "Treat None" in the whole sample at each
+threshold. Above 0 the model is better than the comparator.
+
+### Step 2. Do the subgroups agree?
+
+`summary()` adds this difference for each subgroup (the columns starting
+with `diff_NB`) and a column `signs` that says whether the subgroups agree.
+
+```{r summary-numbers}
+#| include: false
+tg <- summary(res_age)$subgroups$table
+opp <- tg[!is.na(tg$signs) & tg$signs == "opposite", ]
+```
+
+```{r summary}
+summary(res_age, thresholds = c(0.02, 0.05, 0.10, 0.20))
+```
+
+At most thresholds the model is better than the comparator in both age
+groups, and nothing more needs checking. At `r pct(min(opp$threshold))` to
+`r pct(max(opp$threshold))` the signs are opposite. The model is better than
+"Treat All" in one age group and worse in the other, so we go on to step 3
+for these thresholds.
+
+### Step 3. Could the conclusion reverse?
+
+The subgroup part of the summary is a data frame, shown here for the
+thresholds with opposite signs.
+
+```{r step3}
+summary(res_age, thresholds = opp$threshold)$subgroups$table |>
+  gt() |>
+  fmt_number(columns = starts_with("diff_NB"), decimals = 4) |>
+  fmt_number(columns = K, decimals = 4)
+```
+
+The column `K` holds the K-value. It is the ratio of $k$ in patients under
+65 to $k$ in patients of 65 and over at which the overall conclusion would
+flip. A K-value far from 1 means the conclusion is safe unless the worth of
+treatment differs very strongly between the groups.
+
+Here the K-values are at most `r signif(max(opp$K), 2)`. Treatment would
+have to be worth at least 1/`r signif(max(opp$K), 2)` =
+`r round(1 / max(opp$K))` times more in the older group than in the younger
+one to change the conclusion. That is not plausible, so the overall decision
+curve can be trusted.
+
+If you have evidence on $k$, pass it to `summary()`. The values below are
+invented for the illustration.
+
+```{r k}
+summary(res_age, thresholds = opp$threshold,
+        k = c(`under 65` = 0.30, `65 and over` = 0.20))$subgroups$table |>
+  gt() |>
+  fmt_number(columns = starts_with("diff"), decimals = 4) |>
+  fmt_number(columns = K, decimals = 4)
+```
+
+Two columns are added. `diff_utility` is the difference between model and
+comparator after weighting each subgroup by its $k$. `consistent` is `TRUE`
+when it points to the same strategy as the unweighted difference.
+
+## Value of information within subgroups
+
+`evpi()` and `evsi()` also report each subgroup when the result has
+subgroups. This tells you whether a particular group, such as the oldest
+patients, needs more validation data.
+
+```{r voi}
+set.seed(12)
+e_age <- evpi(res_age, n_sim = 2000)
+plot(e_age, subgroups = TRUE)
+```
+
+## From published results
+
+Without patient data, `k_value()` computes the K-value from published
+subgroup differences in net benefit. In the case study of @wang2026, the
+SCORE2 model at a 3% threshold differed from "Treat All" by −0.00160 in men
+and 0.00345 in women. The relative risk reduction of LDL-lowering therapy is
+0.28 in men and 0.15 in women. `k_value()` takes the subgroups as equal in
+size unless you give `shares`.
+
+```{r kvalue}
+k_value(c(Men = -0.0016, Women = 0.00345), k = c(Men = 0.28, Women = 0.15))
+```
+
+The ratio of the two $k$ values, 1.867, is below the K-value of 2.156. The
+overall net benefit and the weighted version therefore point to the same
+strategy, as reported in the paper.
+
+## What to do when subgroups disagree
+
+- If a subgroup is large, choose the strategy within that subgroup.
+- If the subgroups are small, the overall decision curve remains a
+  reasonable starting point. EVPI and EVSI within the subgroups show
+  whether more data are needed.
+- If step 3 shows that the conclusion reverses, let the weighted difference
+  (`diff_utility`) guide the choice.
+- Recalibrating the model within subgroups can remove the disagreement
+  [@vancalster2015].
+
+The help page of `summary()` for a result of `nb_val()` describes the
+options for more than two subgroups, other comparators and subgroup shares
+that differ from the sample.
+
+## References {.unnumbered}

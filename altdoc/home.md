@@ -1,53 +1,54 @@
 # voipred
 
-voipred (the R package `voipred`) evaluates clinical prediction models in
-a validation sample by their **clinical utility**, and quantifies how much the
-remaining uncertainty matters for the decision of whether to use them.
+<img src="man/figures/logo.png" align="right" height="139" alt="voipred logo" />
 
-- **Net benefit and decision curves** (`nb_val()`), for binary, survival and
-  competing-risk outcomes, for one model or several compared on the same
-  patients; with Kaplan-Meier or conditional inverse probability of
-  censoring weights (cIPCW) for informative censoring.
-- **Value of information analysis**: the expected value of perfect
-  information (EVPI), the probability that each model is useful and that
-  each strategy is the best (`evpi()`), and the expected value of sample
-  information of a further validation study (`evsi()`).
-- Results as net true positives (net benefit) or as net false positives
-  avoided compared with treating everyone.
-- **Subgroups**: whether population-level net benefit can mislead when the
-  benefit of treatment differs between subgroups (Wang et al., 2026).
-- A **Bayesian framework**, which by default gives the usual net benefit,
-  with optional prior information, including the informative prior of
-  bayesDCA (`nb_informative()`).
+voipred is an R package for validating clinical prediction models. It tells
+you whether using a model leads to better decisions than treating everyone
+or no one, and whether your validation sample is large enough to trust that
+answer.
+
+- Net benefit and decision curves with `nb_val()`, for binary, survival and
+  competing-risk outcomes, and for one model or several.
+- Value of information with `evpi()` and `evsi()`, which shows what the
+  remaining uncertainty costs and what a further validation study would be
+  worth.
+- Subgroup checks for treatments whose benefit differs between groups of
+  patients.
+- Results that print, summarise, plot and convert to data frames in the same
+  way everywhere.
 
 ## Installation
 
 ```r
-# install.packages("remotes")
-remotes::install_github("amirfarahmand0/voipred")
-library(voipred)
+# install.packages("pak")
+pak::pak("amirfarahmand0/voipred")
 ```
 
-This installs voipred and the packages it needs.
+voipred contains C++ code, so R needs a compiler to install it. That is
+Rtools on Windows and the Xcode command line tools on macOS. Install or
+update the package in a fresh R session. Interactive plots need the plotly
+package, which is optional.
 
-- voipred contains compiled (C++) code, so installing it needs a compiler:
-  Rtools on Windows, the Xcode command line tools on macOS.
-- Interactive plots (`interactive = TRUE`) need one more package, which is
-  optional: `install.packages("plotly")`.
-- Install or update in a new R session (RStudio: Session > Restart R): R
-  cannot replace a package that is loaded.
+## Tutorial
 
-## Get started
+Start with [Get started](vignettes/voipred.qmd), which runs a complete
+analysis in a few lines. The other articles each cover one topic.
 
-The article [Introduction to voipred](vignettes/voipred.qmd) walks through a
-complete analysis: net benefit and decision curves, comparing models, value
-of information, prior information, survival and competing-risk outcomes, and
-reporting. The Reference (in the menu) documents every function.
+| Article | Topic |
+|---|---|
+| [Net benefit and decision curves](vignettes/net-benefit.qmd) | Computing and reading a decision curve |
+| [Value of information](vignettes/value-of-information.qmd) | EVPI, P(useful), P(best) and EVSI, explained from the start |
+| [Prior information](vignettes/priors.qmd) | The Bayesian side of the package and how to set a prior |
+| [Survival and competing risks](vignettes/survival.qmd) | Time-to-event outcomes and censoring |
+| [Subgroups](vignettes/subgroups.qmd) | When the benefit of treatment differs between patients |
+| [Plots, tables and reporting](vignettes/reporting.qmd) | ggplot2 changes, smoothing, tables and scales |
+| [Choosing a prior](vignettes/choosing-priors.qmd) | What each prior does and when to use it (advanced) |
+
+The Reference in the menu documents every function.
 
 ## Authors
 
-- **Amirhosein Farahmand**, author and maintainer
-- **Mohsen Sadatsafavi**, author
-- **Laure Wynants**, author and PI
+Amirhosein Farahmand (maintainer), Mohsen Sadatsafavi and Laure Wynants
+(PI).
 
 To cite voipred, see [Citation](CITATION.html).

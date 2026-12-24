@@ -1,0 +1,199 @@
+---
+title: "Survival and competing risks"
+number-sections: true
+bibliography: references.bib
+knitr:
+  opts_chunk:
+    collapse: true
+    comment: "#>"
+    fig.width: 7
+    fig.height: 4.5
+    dpi: 110
+---
+
+```{r setup}
+#| include: false
+library(voipred)
+library(survival)
+library(gt)
+fmt <- function(x, d = 3) formatC(x, format = "f", digits = d)
+pct <- function(x) paste0(round(100 * x), "%")
+```
+
+When the outcome is a time to an event, some patients are censored before
+we know whether they had the event. A few things then change in the code and
+in the results. The ideas are the same as in
+[Net benefit and decision curves](net-benefit.qmd) and
+[Value of information](value-of-information.qmd).
+
+## Example data
+
+The Rotterdam data of the survival package hold 2,982 women with primary
+breast cancer. They were used by @royston2013 to show how survival models
+are validated. The outcome is death, and we look at the risk of death within
+5 years.
+
+We fit a Cox model and a Weibull model on 1,500 women and validate them on
+600 others.
+
+```{r data}
+library(voipred)
+library(survival)
+library(gt)
+
+rott <- rotterdam
+rott$years <- rott$dtime / 365.25
+
+set.seed(2023)
+j <- sample(nrow(rott))
+dev_s <- rott[j[1:1500], ]
+val_s <- rott[j[1501:2100], ]
+
+fit_cox <- coxph(Surv(years, death) ~ age + size + nodes + grade + hormon + chemo,
+                 data = dev_s)
+fit_wb <- survreg(Surv(years, death) ~ age + size + nodes + grade + hormon + chemo,
+                  data = dev_s, dist = "weibull")
+```
+
+## Net benefit
+
+Two things change in the call to `nb_val()`. The outcome is written with
+`Surv()`, and `horizon` gives the time point of interest. Here we pass the
+fitted models, and voipred predicts each woman's risk of death by 5 years.
+
+```{r nb}
+res_s <- nb_val(data = val_s,
+                predicted_risk = list(Cox = fit_cox, Weibull = fit_wb),
+                outcome = ~ Surv(years, death),
+                horizon = 5,
+                thresholds = seq(0.05, 0.60, by = 0.01))
+plot(res_s)
+```
+
+```{r nb-table}
+summary(res_s, thresholds = c(0.10, 0.20, 0.30, 0.40))$table |>
+  gt() |>
+  fmt_number(columns = c(Se, Sp), decimals = 2) |>
+  fmt_number(columns = NB_model:net_FP_avoided, decimals = 3)
+```
+
+```{r nb-numbers}
+#| include: false
+es <- res_s$estimates
+best_cox <- max(es$delta_NB[es$model == "Cox"])
+best_wb <- max(es$delta_NB[es$model == "Weibull"])
+```
+
+The two models perform almost the same. Their largest gains over the default
+strategies are `r fmt(best_cox, 3)` for the Cox model and
+`r fmt(best_wb, 3)` for the Weibull model. About
+`r pct(res_s$outcome$prevalence)` of the women die within 5 years, so at low
+thresholds treating everyone is about as good as using a model.
+
+By default voipred handles censoring with Kaplan-Meier estimates
+[@vickers2008]. This assumes that censoring is unrelated to the outcome,
+which is reasonable when patients are censored only because the study ended.
+
+## Censoring that depends on patient characteristics
+
+Sometimes censoring is related to the outcome. Older or sicker patients may
+be lost to follow-up more often, for example. Kaplan-Meier can then give a
+biased net benefit.
+
+The `cipcw` argument corrects for this [@farahmand2026]. You name the
+covariates that censoring may depend on. voipred fits a Cox model for the
+censoring times and gives each patient a weight, so that patients who were
+likely to be censored count more when they are observed. The method is
+called conditional inverse probability of censoring weighting (cIPCW).
+
+```{r cipcw}
+res_ci <- nb_val(data = val_s,
+                 predicted_risk = list(Cox = fit_cox, Weibull = fit_wb),
+                 outcome = ~ Surv(years, death),
+                 horizon = 5,
+                 thresholds = seq(0.05, 0.60, by = 0.01),
+                 cipcw = ~ age + nodes + grade)
+```
+
+```{r cipcw-numbers}
+#| include: false
+diff_ci <- max(abs(res_ci$estimates$NB_model - res_s$estimates$NB_model))
+```
+
+In this example the two methods agree. The net benefits differ by at most
+`r signif(diff_ci, 2)`, so censoring related to age, nodes or grade does not
+change the conclusions. The help page of `cipcw_control()` describes further
+options, such as using another type of censoring model.
+
+## Value of information
+
+`evpi()` and `evsi()` are used in the same way. For survival outcomes the
+draws come from the Bayesian bootstrap, which takes longer to compute. With
+`cipcw` the censoring model is fitted again in every draw, which takes
+longer still.
+
+```{r voi}
+#| fig.height: 6.5
+set.seed(30)
+e_s <- evpi(res_s, n_sim = 1000)
+plot(res_s, evpi = e_s)
+```
+
+```{r voi-numbers}
+#| include: false
+ees <- e_s$estimates
+ks <- which.max(ees$EVPI)
+```
+
+EVPI is positive at most thresholds, because the data cannot tell the two
+models apart. Its largest value is
+`r signif(ees$EVPI[ks], 2)`, at a threshold of `r pct(ees$threshold[ks])`.
+That is small next to the gain of either model over the default strategies,
+which reaches `r fmt(best_cox, 3)`.
+
+Prior information is not available for survival outcomes. Credible intervals
+are, with `interval`, as for a binary outcome.
+
+## Competing risks
+
+With competing events, the status is a factor whose first level means
+censored. The `cause` argument names the event of interest. Below we look at
+the risk of recurrence within 5 years, with death before recurrence as the
+competing event. The model is a cause-specific Cox model.
+
+```{r competing}
+add_cr <- function(d) {
+  d$cr_time <- ifelse(d$recur == 1, d$rtime, d$dtime) / 365.25
+  d$cr_code <- ifelse(d$recur == 1, 1, ifelse(d$death == 1, 2, 0))
+  d$cr_status <- factor(d$cr_code, 0:2, c("censored", "recurrence", "death"))
+  d
+}
+dev_cr <- add_cr(dev_s)
+val_cr <- add_cr(val_s)
+
+fit_csc <- riskRegression::CSC(prodlim::Hist(cr_time, cr_code) ~ age + size + nodes + grade,
+                               data = dev_cr)
+
+res_cr <- nb_val(data = val_cr,
+                 predicted_risk = fit_csc,
+                 outcome = ~ Surv(cr_time, cr_status),
+                 horizon = 5,
+                 cause = "recurrence",
+                 thresholds = seq(0.05, 0.60, by = 0.01),
+                 label = "Cause-specific Cox")
+plot(res_cr)
+```
+
+```{r cr-numbers}
+#| include: false
+ec <- res_cr$estimates
+first_cr <- min(ec$threshold[ec$delta_NB > 1e-12])
+jc <- which.max(ec$delta_NB)
+```
+
+About `r pct(res_cr$outcome$prevalence)` of the women have a recurrence
+within 5 years, so treating everyone is the best strategy at low thresholds.
+The model becomes useful from a threshold of `r pct(first_cr)`. Its largest
+gain is `r fmt(ec$delta_NB[jc], 3)`, at `r pct(ec$threshold[jc])`.
+
+## References {.unnumbered}

@@ -1,0 +1,241 @@
+---
+title: "Choosing a prior"
+number-sections: true
+bibliography: references.bib
+knitr:
+  opts_chunk:
+    collapse: true
+    comment: "#>"
+    fig.width: 7
+    fig.height: 4.5
+    dpi: 110
+---
+
+```{r setup}
+#| include: false
+library(voipred)
+library(gt)
+library(ggplot2)
+fmt <- function(x, d = 3) formatC(x, format = "f", digits = d)
+pct <- function(x) paste0(round(100 * x), "%")
+```
+
+What do the priors of voipred do to net benefit and to EVPI, and when is one
+worth using? This is an advanced article.
+[Prior information](priors.qmd) covers the basics and should be read first.
+
+```{r example}
+#| code-fold: true
+#| code-summary: "Code that prepares the example"
+library(voipred)
+library(gt)
+library(ggplot2)
+
+set.seed(2023)
+i <- sample(nrow(gusto))
+dev <- gusto[i[1:5000], ]
+val <- gusto[i[5001:5500], ]
+
+fit_full <- glm(day30 ~ age + Killip + sysbp + pulse + pmi + miloc + sex,
+                family = binomial, data = dev)
+val$p_full <- predict(fit_full, newdata = val, type = "response")
+```
+
+## How much a prior weighs
+
+Every prior in voipred is a set of Beta distributions, one each for the
+prevalence, the sensitivity and the specificity. A Beta(a, b) prior weighs
+as much as a + b patients. The validation data are then added to it.
+
+| Prior | Beta distribution | Weight in patients |
+|---|---|---|
+| `nb_improper()` | Beta(0, 0) | 0 |
+| `nb_jeffreys()` | Beta(0.5, 0.5) | 1 |
+| `nb_uniform()` | Beta(1, 1) | 2 |
+| `nb_informative()` | changes with the threshold | 2 to 5 |
+| `nb_beta()` | your choice | your choice |
+
+How much a prior matters depends on how many patients inform each quantity.
+The prevalence rests on all patients. The sensitivity rests only on the
+patients who had the event, and the specificity on those who did not. A
+prior with the weight of 2 patients hardly moves an estimate that rests on
+500 patients, but it can move one that rests on 9.
+
+## Two samples to compare
+
+We validate the full model twice, on all 500 validation patients and on the
+first 100 of them. The small sample has only `r sum(val$day30[1:100])`
+deaths.
+
+The function below runs `nb_val()` and `evpi()` with each prior and collects
+the results.
+
+```{r compare}
+priors <- list("No prior (default)" = nb_improper(),
+               "Jeffreys" = nb_jeffreys(),
+               "Uniform" = nb_uniform(),
+               "Informative" = nb_informative())
+
+compare <- function(data) {
+  out <- lapply(names(priors), function(p) {
+    r <- nb_val(data = data,
+                predicted_risk = "p_full",
+                outcome = "day30",
+                thresholds = seq(0.01, 0.30, by = 0.01),
+                prior = priors[[p]])
+    set.seed(1)
+    e <- evpi(r, n_sim = 5000)
+    data.frame(prior = p,
+               threshold = r$estimates$threshold,
+               NB = r$estimates$NB_model,
+               EVPI = e$estimates$EVPI)
+  })
+  do.call(rbind, out)
+}
+
+large <- cbind(sample = "500 patients", compare(val))
+small <- cbind(sample = "100 patients", compare(val[1:100, ]))
+both <- rbind(small, large)
+both$prior <- factor(both$prior, levels = names(priors))
+```
+
+## Effect on net benefit
+
+```{r nb-plot}
+#| fig.width: 8
+ggplot(both, aes(threshold, NB, colour = prior)) +
+  geom_line() +
+  facet_wrap(~ sample) +
+  labs(x = "Threshold probability", y = "Net benefit of the full model",
+       colour = "Prior") +
+  theme_minimal() +
+  theme(legend.position = "bottom")
+```
+
+```{r nb-numbers}
+#| include: false
+gap <- function(d) {
+  w <- reshape(d[, c("prior", "threshold", "NB")], idvar = "threshold",
+               timevar = "prior", direction = "wide")
+  max(apply(w[, -1], 1, function(x) diff(range(x))))
+}
+gap_small <- gap(small)
+gap_large <- gap(large)
+```
+
+With 500 patients the four curves almost coincide. The largest difference
+between any two priors is `r fmt(gap_large, 3)`. With 100 patients it is
+`r fmt(gap_small, 3)`, and the curves separate mostly at the two ends of the
+threshold range.
+
+## Effect on EVPI
+
+```{r evpi-plot}
+#| fig.width: 8
+ggplot(both, aes(threshold, EVPI, colour = prior)) +
+  geom_line() +
+  facet_wrap(~ sample) +
+  labs(x = "Threshold probability", y = "EVPI", colour = "Prior") +
+  theme_minimal() +
+  theme(legend.position = "bottom")
+```
+
+```{r evpi-table}
+w <- reshape(small[, c("prior", "threshold", "EVPI")], idvar = "threshold",
+             timevar = "prior", direction = "wide")
+names(w) <- sub("EVPI.", "", names(w), fixed = TRUE)
+w[c(1, 2, 3, 5, 10, 20, 30), ] |>
+  gt() |>
+  fmt_number(columns = -threshold, decimals = 4) |>
+  tab_header(title = "EVPI in the sample of 100 patients")
+```
+
+Look at the lowest thresholds in the small sample. Without a prior, EVPI is
+exactly 0 there. At these thresholds the model treats every patient who
+died, so the observed sensitivity is 100%. With no prior, voipred then takes
+the sensitivity to be 100% in every draw, the model can never do worse than
+"Treat All", and there seems to be nothing left to learn.
+
+That is too confident for a sample with `r sum(val$day30[1:100])` deaths. A
+weak prior admits that the true sensitivity could be a little below 100%,
+and EVPI becomes positive. With 500 patients the same thing happens, but the
+effect is much smaller.
+
+## Prior knowledge of the prevalence
+
+Sometimes you know the prevalence in the target population better than your
+validation sample can tell you, for example from a registry. `nb_beta()`
+lets you add this and leave the sensitivity and specificity to the data.
+
+```{r prevalence}
+res_small <- nb_val(data = val[1:100, ],
+                    predicted_risk = "p_full",
+                    outcome = "day30",
+                    thresholds = c(0.02, 0.05, 0.10))
+res_prev <- nb_val(data = val[1:100, ],
+                   predicted_risk = "p_full",
+                   outcome = "day30",
+                   thresholds = c(0.02, 0.05, 0.10),
+                   prior = nb_beta(prevalence = c(70, 930)))
+
+data.frame(threshold = res_small$estimates$threshold,
+           NB_default = res_small$estimates$NB_model,
+           NB_with_prior = res_prev$estimates$NB_model,
+           NB_all_default = res_small$estimates$NB_all,
+           NB_all_with_prior = res_prev$estimates$NB_all) |>
+  gt() |>
+  fmt_number(columns = -threshold, decimals = 3)
+```
+
+The small sample has a prevalence of `r pct(mean(val$day30[1:100]))`. The
+prior says 7%, with the weight of 1,000 patients, so it dominates. Both the
+model and "Treat All" get a lower net benefit, because fewer patients are
+expected to have the event.
+
+## The informative prior
+
+`nb_informative()` reproduces the prior of bayesDCA [@cruz2025]. It rests on
+two facts that hold for any model. At a threshold of 0 a model treats
+everyone, so its sensitivity is 1 and its specificity 0. At a threshold
+above all predicted risks it treats no one, so its sensitivity is 0 and its
+specificity 1.
+
+The prior states this, with the weight of 5 patients, at the lowest and
+highest threshold you give to `nb_val()`. In between it stays vague. The
+figure shows the prior mean of the sensitivity.
+
+```{r informative}
+res_inf <- nb_val(data = val,
+                  predicted_risk = "p_full",
+                  outcome = "day30",
+                  thresholds = seq(0.01, 0.30, by = 0.01),
+                  prior = nb_informative())
+shapes <- res_inf$prior_shapes
+shapes$mean_se <- shapes$se_a / (shapes$se_a + shapes$se_b)
+
+ggplot(shapes, aes(threshold, mean_se)) +
+  geom_line() +
+  labs(x = "Threshold probability", y = "Prior mean of the sensitivity") +
+  theme_minimal()
+```
+
+Because the prior is tied to the lowest and highest threshold, it changes
+when you change the range of thresholds. Choose the range first, for
+clinical reasons, and keep it fixed.
+
+@cruz2025 found that this prior keeps EVPI falling as the sample grows, also
+in small samples where it otherwise may not.
+
+## Which prior to use
+
+| Situation | Suggested prior |
+|---|---|
+| At every threshold some patients with the event are treated and some are not, and the same holds for patients without the event | The default, `nb_improper()` |
+| A small sample, or thresholds where almost everyone or almost no one is treated | `nb_informative()` |
+| A prevalence known from outside the sample | `nb_beta(prevalence = )` |
+| You want to match the results of bayesDCA | `nb_uniform()` or `nb_informative()` |
+
+Report the results with and without the prior. If the conclusions differ,
+the data alone do not settle the question.
+
+## References {.unnumbered}

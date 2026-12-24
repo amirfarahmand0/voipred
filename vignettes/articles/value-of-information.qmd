@@ -1,0 +1,273 @@
+---
+title: "Value of information"
+number-sections: true
+bibliography: references.bib
+knitr:
+  opts_chunk:
+    collapse: true
+    comment: "#>"
+    fig.width: 7
+    fig.height: 4.5
+    dpi: 110
+---
+
+```{r setup}
+#| include: false
+library(voipred)
+library(gt)
+fmt <- function(x, d = 3) formatC(x, format = "f", digits = d)
+pct <- function(x) paste0(round(100 * x), "%")
+```
+
+A decision curve shows which strategy looks best in your validation sample.
+Value of information analysis asks how much you can trust that choice, and
+whether collecting more data would be worth it. We continue the example of
+[Net benefit and decision curves](net-benefit.qmd).
+
+```{r example}
+#| code-fold: true
+#| code-summary: "Code that prepares the example"
+library(voipred)
+library(gt)
+
+set.seed(2023)
+i <- sample(nrow(gusto))
+dev <- gusto[i[1:5000], ]
+val <- gusto[i[5001:5500], ]
+
+fit_full <- glm(day30 ~ age + Killip + sysbp + pulse + pmi + miloc + sex,
+                family = binomial, data = dev)
+fit_age <- glm(day30 ~ age, family = binomial, data = dev)
+val$p_full <- predict(fit_full, newdata = val, type = "response")
+val$p_age <- predict(fit_age, newdata = val, type = "response")
+
+res <- nb_val(data = val,
+              predicted_risk = list(Full = "p_full", `Age only` = "p_age"),
+              outcome = "day30",
+              thresholds = seq(0.01, 0.30, by = 0.01))
+```
+
+## The problem
+
+We validated two models on 500 patients. At each threshold we would pick the
+strategy with the highest net benefit, which is one of the two models, "Treat
+All" or "Treat None". But 500 patients are a sample. Another 500 patients
+from the same population would give slightly different curves, and a
+different strategy might come out on top.
+
+If we pick a strategy that is not really the best, patients lose some net
+benefit. Value of information analysis puts a number on this expected loss
+[@sadatsafavi2023].
+
+## The idea in a small table
+
+Take one threshold and suppose we could see five versions of the truth that
+all fit our data equally well. Each row below is one version. The numbers are
+net true positives per 1,000 patients and are made up for this illustration.
+
+```{r toy}
+#| echo: false
+toy <- data.frame(Version = 1:5,
+                  Full = c(24, 19, 27, 21, 26),
+                  `Age only` = c(21, 23, 22, 25, 20),
+                  `Treat All` = c(4, 1, 6, 3, 2),
+                  `Treat None` = 0,
+                  check.names = FALSE)
+toy$`Best in this version` <- pmax(toy$Full, toy$`Age only`, toy$`Treat All`, toy$`Treat None`)
+avg <- colMeans(toy[, -1])
+toy_show <- rbind(transform(toy, Version = as.character(Version), check.names = FALSE),
+                  data.frame(Version = "Average", t(avg), check.names = FALSE))
+gt(toy_show) |>
+  fmt_number(columns = -Version, rows = 6, decimals = 1) |>
+  fmt_number(columns = -Version, rows = 1:5, decimals = 0) |>
+  tab_style(style = cell_text(weight = "bold"), locations = cells_body(rows = 6))
+```
+
+We do not know which version is the real one, so today we have to pick one
+strategy for all of them. The sensible pick is the strategy with the highest
+average, the full model, with `r fmt(avg["Full"], 1)`.
+
+Now suppose we had perfect information and knew which version is real. We
+would then use the best strategy of that version. That is the last column,
+and its average is `r fmt(avg["Best in this version"], 1)`.
+
+The difference, `r fmt(avg["Best in this version"], 1)` −
+`r fmt(avg["Full"], 1)` = `r fmt(avg["Best in this version"] - avg["Full"], 1)`
+net true positives per 1,000 patients, is the **expected value of perfect
+information (EVPI)**. It is what the uncertainty costs us.
+
+Every strategy competes in each row. With several models, the best one in a
+row is the highest net benefit among all models, "Treat All" and "Treat
+None". If the same strategy won in every row, EVPI would be 0, because more
+information has value only when it could change the choice.
+
+The same table gives two probabilities. The full model is the best strategy
+in 3 of the 5 versions, so its probability of being the best is 0.6. Both
+models beat "Treat All" and "Treat None" in all 5 versions, so each has a
+probability of 1 of being useful.
+
+## From five versions to thousands
+
+voipred does the same calculation at every threshold, with thousands of
+versions instead of five. It generates them from your validation data. Each
+one gives a net benefit for every strategy that is consistent with the data,
+much like a bootstrap sample. We call them draws, and `n_sim` sets how many
+are made. The output calls them posterior draws, a name that
+[Prior information](priors.qmd) explains.
+
+The draws are random, so set a seed to get the same result again.
+
+## EVPI
+
+`evpi()` takes the result of `nb_val()`.
+
+```{r evpi}
+set.seed(10)
+e <- evpi(res, n_sim = 5000)
+summary(e, thresholds = c(0.02, 0.05, 0.10, 0.20))
+plot(e)
+```
+
+```{r evpi-numbers}
+#| include: false
+ee <- e$estimates
+k <- which.max(ee$EVPI)
+# gain of the best strategy over the default strategies, from the definition of rEVPI
+gain_k <- ee$EVPI[k] / (ee$rEVPI[k] - 1)
+```
+
+EVPI is in the same unit as net benefit, net true positives per patient, so
+the values are small. It is largest at a threshold of
+`r pct(ee$threshold[k])`, where it is `r fmt(ee$EVPI[k], 4)`. The `per`
+argument rescales the numbers to make them easier to read.
+
+```{r evpi-per}
+as.data.frame(e, per = 100000)[c(2, 5, 6, 10, 20), c("threshold", "EVPI_per_100000")] |>
+  gt() |>
+  fmt_number(columns = EVPI_per_100000, decimals = 0) |>
+  cols_label(EVPI_per_100000 = "EVPI per 100,000 patients")
+```
+
+At `r pct(ee$threshold[k])` the uncertainty costs about
+`r round(1e5 * ee$EVPI[k])` net true positives per 100,000 patients. Whether
+that justifies a new study depends on how many patients the decision affects
+and on what the study would cost.
+
+At 2% EVPI is 0. The full model treated all 26 patients who died at that
+threshold, and with the default settings it then cannot lose to "Treat All"
+in any draw. Zeros at the ends of the threshold range deserve some caution
+(see @sec-ends).
+
+### Relative EVPI
+
+The column `rEVPI` puts EVPI next to what you already gain. At
+`r pct(ee$threshold[k])` it is `r fmt(ee$rEVPI[k], 2)`. The best strategy
+gains about `r format(round(1e5 * gain_k, -1), big.mark = ",")` net true positives per 100,000 patients
+over the default strategies, and
+perfect information would add `r round(100 * (ee$rEVPI[k] - 1))`% to that.
+A value of 1 means there is nothing to add.
+
+```{r evpi-relative}
+plot(e, type = "relative")
+```
+
+## P(useful)
+
+The same draws give the probability that each model is useful. It is the
+share of draws in which the model beats both "Treat All" and "Treat None".
+
+```{r p-useful}
+plot(e, type = "p_useful")
+```
+
+```{r p-useful-table}
+pu <- as.data.frame(e$p_useful)
+pu[round(pu$threshold, 2) %in% c(0.02, 0.05, 0.10, 0.20), ] |>
+  gt() |>
+  fmt_number(columns = p_useful, decimals = 2)
+```
+
+The full model is almost certainly useful at low and middle thresholds. The
+age-only model is uncertain at 12% to 14%, where its P(useful) is near 0.5,
+and probably not useful above 15%. A value near 0.5 means the data cannot
+say whether the model is better or worse than the default strategies.
+
+## P(best)
+
+P(best) is the probability that each strategy has the highest net benefit.
+The probabilities of all strategies add up to 1 at each threshold. P(useful)
+compares a model with the default strategies only, while P(best) also
+compares the models with each other.
+
+```{r p-best}
+plot(e, type = "p_best")
+```
+
+```{r p-best-numbers}
+#| include: false
+pb <- e$p_best$estimates
+pb_k <- pb[abs(pb$threshold - ee$threshold[k]) < 1e-9, ]
+```
+
+At `r pct(ee$threshold[k])` the full model is the best in
+`r pct(pb_k$p_best[pb_k$strategy == "Full"])` of the draws and the age-only
+model in `r pct(pb_k$p_best[pb_k$strategy == "Age only"])`. The data cannot
+separate the two models there, and that is why EVPI peaks at this threshold.
+
+## EVSI, the value of a further study
+
+Perfect information does not exist, so EVPI is an upper limit. The expected
+value of sample information (EVSI) is the gain you can expect from a real
+study, one that adds `future_n` patients to your validation sample before
+you choose a strategy [@sadatsafavi2025]. EVSI lies between 0 and EVPI and
+gets closer to EVPI as the study grows.
+
+```{r evsi}
+set.seed(20)
+o <- evsi(res, future_n = c(250, 500, 1000, 2000, 4000), n_sim = 2000)
+plot(o, thresholds = c(0.06, 0.10, 0.20))
+```
+
+```{r evsi-table}
+os <- as.data.frame(o)
+os$share <- os$EVSI / os$EVPI
+os[round(os$threshold, 2) == 0.06, ] |>
+  gt() |>
+  fmt_number(columns = c(EVSI, EVPI), decimals = 4) |>
+  fmt_number(columns = future_n, decimals = 0) |>
+  fmt_percent(columns = share, decimals = 0) |>
+  cols_label(future_n = "Extra patients", share = "Share of EVPI")
+```
+
+```{r evsi-numbers}
+#| include: false
+at <- os[round(os$threshold, 2) == 0.06, ]
+sh <- function(n) pct(at$share[at$future_n == n])
+```
+
+At a threshold of 6%, a study of 500 more patients would recover about
+`r sh(500)` of EVPI, and one of 4,000 patients about `r sh(4000)`. Each
+extra patient adds less as the study grows. The EVPI in this table comes
+from the draws of `evsi()`, so it differs slightly from the result of
+`evpi()`.
+
+## Everything in one figure
+
+EVPI and EVSI can be drawn under the decision curve, so that net benefit and
+the value of more data are read together.
+
+```{r dca-voi}
+#| fig.height: 6.5
+plot(res, evpi = e, evsi = o)
+```
+
+## A caution about the ends of the curve {#sec-ends}
+
+At very low or very high thresholds, almost all patients fall on one side of
+the threshold. The data then say little about the model, and EVPI and EVSI
+can behave oddly. For example, EVPI may not fall steadily as the sample
+grows [@sadatsafavi2023]. Read the results with care there.
+[Choosing a prior](choosing-priors.qmd) shows how prior information can
+help.
+
+## References {.unnumbered}

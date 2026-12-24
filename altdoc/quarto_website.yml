@@ -4,14 +4,33 @@ project:
 
 website:
   title: "voipred"
+  favicon: man/figures/logo.png
   site-url: https://amirfarahmand0.github.io/voipred/
   repo-url: https://github.com/amirfarahmand0/voipred
   page-navigation: true
   navbar:
+    logo: man/figures/logo.png
+    logo-alt: "voipred logo"
     search: true
     left:
-      - text: Tutorial
+      - text: Get started
         href: vignettes/voipred.qmd
+      - text: Articles
+        menu:
+          - text: Net benefit and decision curves
+            href: vignettes/net-benefit.qmd
+          - text: Value of information
+            href: vignettes/value-of-information.qmd
+          - text: Prior information
+            href: vignettes/priors.qmd
+          - text: Choosing a prior
+            href: vignettes/choosing-priors.qmd
+          - text: Survival and competing risks
+            href: vignettes/survival.qmd
+          - text: Subgroups
+            href: vignettes/subgroups.qmd
+          - text: Plots, tables and reporting
+            href: vignettes/reporting.qmd
       - text: Reference
         href: man/nb_val.qmd
     right:
@@ -19,11 +38,22 @@ website:
         href: https://github.com/amirfarahmand0/voipred
         aria-label: voipred on GitHub
   sidebar:
-    collapse-level: 1
+    collapse-level: 2
     contents:
       - text: Home
         file: index.md
-      - section: $ALTDOC_VIGNETTE_BLOCK
+      - section: Tutorial
+        contents:
+          - vignettes/voipred.qmd
+          - vignettes/net-benefit.qmd
+          - vignettes/value-of-information.qmd
+          - vignettes/priors.qmd
+          - vignettes/survival.qmd
+          - vignettes/subgroups.qmd
+          - vignettes/reporting.qmd
+      - section: Advanced
+        contents:
+          - vignettes/choosing-priors.qmd
       - section: $ALTDOC_MAN_BLOCK
       - text: Citation
         file: $ALTDOC_CITATION
@@ -37,7 +67,7 @@ format:
       light: cosmo
       dark: darkly
     toc: true
-    toc-depth: 4
+    toc-depth: 3
     toc-title: "On this page"
     code-copy: true
     code-link: true

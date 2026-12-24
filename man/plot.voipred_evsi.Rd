@@ -67,7 +67,8 @@ are left as they are). Default \code{FALSE}.}
 package, which is optional: \code{install.packages("plotly")}. Default \code{FALSE}.}
 }
 \value{
-A ggplot object, or a plotly widget with \code{interactive = TRUE}.
+A ggplot object, which can be changed with the usual ggplot2 code
+(see \code{\link[=plot.voipred_nb]{plot.voipred_nb()}}), or a plotly widget with \code{interactive = TRUE}.
 }
 \description{
 The plot of a result of \code{\link[=evsi]{evsi()}}: EVSI against the future sample size, one

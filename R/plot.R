@@ -51,8 +51,12 @@
 #'
 #' The static plot is a ggplot object (a patchwork object with the
 #' value-of-information panel): it is drawn when printed, and can be changed
-#' with the usual `+` (e.g. `+ ggplot2::coord_cartesian(xlim = c(0, 0.5))`) or
-#' saved with `ggplot2::ggsave()`. With `interactive = TRUE` it is a plotly
+#' with the usual ggplot2 code, e.g. `+ ggplot2::labs(title = "Decision curve")`
+#' or `+ ggplot2::theme_bw()`, and saved with `ggplot2::ggsave()`. To zoom in,
+#' give both limits, `+ ggplot2::coord_cartesian(xlim = , ylim = )`, as this
+#' replaces the limits of the plot. With the value-of-information panel, `&`
+#' changes both panels (e.g. `& ggplot2::theme_bw()`) and `p[[1]]` and
+#' `p[[2]]` are the two panels. With `interactive = TRUE` it is a plotly
 #' widget: hovering shows the values of every curve at a threshold, the panels
 #' zoom together, and clicking a legend entry hides or shows a curve; save it
 #' with `htmlwidgets::saveWidget()`.
@@ -138,6 +142,10 @@
 #' plot(res1)
 #' plot(res1, res2)
 #' plot(res1, res2, type = "delta")
+#' # smoothed curves
+#' plot(res1, res2, smooth = TRUE)
+#' # the plot is a ggplot object
+#' plot(res1, res2) + ggplot2::labs(title = "Decision curve") + ggplot2::theme_bw()
 #' \donttest{
 #' set.seed(1)
 #' e <- evpi(res1, n_sim = 200)

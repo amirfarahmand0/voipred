@@ -1,0 +1,217 @@
+---
+title: "Plots, tables and reporting"
+number-sections: true
+bibliography: references.bib
+knitr:
+  opts_chunk:
+    collapse: true
+    comment: "#>"
+    fig.width: 7
+    fig.height: 4.5
+    dpi: 110
+---
+
+```{r setup}
+#| include: false
+library(voipred)
+library(gt)
+library(ggplot2)
+```
+
+Once the analysis is done, the plots and tables usually need some work
+before they go into a paper or report.
+
+```{r example}
+#| code-fold: true
+#| code-summary: "Code that prepares the example"
+library(voipred)
+library(gt)
+library(ggplot2)
+
+set.seed(2023)
+i <- sample(nrow(gusto))
+dev <- gusto[i[1:5000], ]
+val <- gusto[i[5001:5500], ]
+
+fit_full <- glm(day30 ~ age + Killip + sysbp + pulse + pmi + miloc + sex,
+                family = binomial, data = dev)
+fit_age <- glm(day30 ~ age, family = binomial, data = dev)
+val$p_full <- predict(fit_full, newdata = val, type = "response")
+val$p_age <- predict(fit_age, newdata = val, type = "response")
+
+res <- nb_val(data = val,
+              predicted_risk = list(Full = "p_full", `Age only` = "p_age"),
+              outcome = "day30",
+              thresholds = seq(0.01, 0.30, by = 0.01))
+set.seed(10)
+e <- evpi(res, n_sim = 5000)
+set.seed(20)
+o <- evsi(res, future_n = c(500, 2000), n_sim = 2000)
+```
+
+## Changing a plot with ggplot2
+
+Every plot made by voipred is a ggplot object. You can add titles, change
+the theme or move the legend with the usual `+`.
+
+```{r ggplot}
+plot(res) +
+  labs(title = "Decision curve for 30-day mortality",
+       x = "Risk threshold for treatment") +
+  theme_bw() +
+  theme(legend.position = "bottom")
+```
+
+A model has the same colour in every plot of voipred. The `colors` and
+`labels` arguments of `plot()` change the colours and the names.
+
+```{r colors}
+plot(res, colors = c(Full = "darkred", `Age only` = "steelblue"))
+```
+
+To zoom in, give both axis limits to `coord_cartesian()`.
+
+```{r zoom}
+#| message: false
+plot(res) +
+  coord_cartesian(xlim = c(0, 0.15), ylim = c(-0.005, 0.05))
+```
+
+A plot with the value of information panel below the decision curve consists
+of two ggplot objects, combined with the patchwork package. Use `&` to
+change both panels at once, and `[[1]]` or `[[2]]` to change one of them.
+
+```{r patchwork}
+#| fig.height: 6.5
+p <- plot(res, evpi = e) & theme_bw()
+p[[1]] <- p[[1]] + labs(title = "Net benefit and EVPI")
+p
+```
+
+Save a plot with `ggsave()`.
+
+```{r ggsave}
+#| eval: false
+ggsave("decision-curve.png", p, width = 7, height = 6.5, dpi = 300)
+```
+
+## Smoothing the curves
+
+Curves from a finite sample are jagged, because moving the threshold changes
+the decision for a few patients at a time. @vickers2019 recommend smoothing
+to remove this statistical noise. With `smooth = TRUE` every plot of voipred
+draws smoothed curves, like the `smooth` option of the dcurves package.
+"Treat All" and "Treat None" are never smoothed, and the estimates in the
+tables stay as they are.
+
+```{r smooth}
+#| fig.height: 6.5
+plot(res, evpi = e, smooth = TRUE)
+```
+
+A number between 0 and 1 sets the span of the smoother, and larger values
+smooth more. `smooth = TRUE` uses 0.25.
+
+```{r smooth-span}
+plot(e, smooth = 0.5)
+```
+
+Smoothing can hide real features, above all in an EVPI curve, where a peak
+often marks a threshold at which two strategies are close. Look at the
+unsmoothed curve as well before you report a smoothed one.
+
+## Interactive plots
+
+With `interactive = TRUE` the plot becomes a plotly widget. Hovering shows
+the values of every curve at a threshold. This needs the plotly package.
+
+```{r interactive}
+#| eval: false
+plot(res, evpi = e, interactive = TRUE)
+```
+
+## Tables
+
+`as.data.frame()` returns the full results of any object. The table of a
+`summary()` is a data frame too, in
+`summary(...)$table`. Both can be passed to a table package such as
+[gt](https://gt.rstudio.com) or
+[flextable](https://davidgohel.github.io/flextable/).
+
+```{r table}
+summary(res, thresholds = c(0.05, 0.10, 0.20))$table |>
+  gt() |>
+  fmt_number(columns = c(Se, Sp), decimals = 2) |>
+  fmt_number(columns = NB_model:net_FP_avoided, decimals = 3) |>
+  cols_label(threshold = "Threshold", model = "Model",
+             Se = "Sensitivity", Sp = "Specificity",
+             NB_model = "Model", NB_all = "Treat all", NB_none = "Treat none",
+             delta_NB = "Gain", net_FP_avoided = "Net FP avoided") |>
+  tab_spanner(label = "Net benefit", columns = NB_model:NB_none)
+```
+
+The data frames share the columns `threshold` and `model`, so they can be
+merged into one table for a report.
+
+```{r merge}
+tab <- merge(as.data.frame(res)[, c("threshold", "model", "NB_model", "delta_NB")],
+             as.data.frame(e$p_useful),
+             by = c("threshold", "model"))
+tab <- merge(tab,
+             as.data.frame(e, per = 100000)[, c("threshold", "EVPI_per_100000")],
+             by = "threshold")
+
+tab[round(tab$threshold, 2) %in% c(0.05, 0.10, 0.20), ] |>
+  gt() |>
+  fmt_number(columns = c(NB_model, delta_NB), decimals = 3) |>
+  fmt_number(columns = p_useful, decimals = 2) |>
+  fmt_number(columns = EVPI_per_100000, decimals = 0)
+```
+
+Thresholds made with `seq()` are not exact decimals. Select them with
+`round()`, as above.
+
+| Data frame | Columns |
+|---|---|
+| `as.data.frame(res)` | `threshold`, `model`, `Se`, `Sp`, `NB_model`, `NB_all`, `NB_none`, `delta_NB`, `net_FP_avoided`, and the counts `TP`, `FP`, `FN`, `TN` for a binary outcome |
+| `as.data.frame(e)` | `threshold`, `ENB_current`, `ENB_perfect`, `EVPI`, `rEVPI` |
+| `as.data.frame(e$p_useful)` | `threshold`, `model`, `p_useful` |
+| `as.data.frame(e$p_best)` | `threshold`, `strategy`, `p_best` |
+| `as.data.frame(o)` | `threshold`, `future_n`, `EVSI`, `EVPI` |
+
+## Results per 100,000 patients
+
+Net benefit, EVPI and EVSI are per patient, so the numbers are small. The
+`per` argument of `print()`, `summary()`, `plot()` and `as.data.frame()`
+expresses them per any number of patients.
+
+```{r per}
+#| fig.height: 6.5
+plot(res, evpi = e, evsi = o, per = 100000)
+```
+
+`options(voipred.per = 100000)` sets this once for the whole session.
+
+EVPI and EVSI can also be expressed in net false positives avoided, with
+`unit = "fp_avoided"`.
+
+```{r per-fp}
+summary(e, thresholds = c(0.05, 0.10, 0.20), per = 100000, unit = "fp_avoided")
+```
+
+## Summary of the options
+
+| Choice | Argument | Advice |
+|---|---|---|
+| Thresholds | `thresholds` in `nb_val()` | The range that is clinically reasonable for the decision |
+| Several models | `predicted_risk = list(...)` | Compare them in one call, on the same patients |
+| Prior | `prior` in `nb_val()` | Keep the default unless the sample is small or you have earlier data |
+| Censoring | `cipcw` in `nb_val()` | Add it when censoring may depend on patient characteristics |
+| Number of draws | `n_sim` in `evpi()` and `evsi()` | 1,000 by default. Use more, such as 5,000, for stable results, and set a seed |
+| Future study sizes | `future_n` in `evsi()` | Sizes that could realistically be collected |
+| Scale | `per` | For example 100,000 for a report |
+| Unit | `type = "fp_avoided"` for net benefit, `unit = "fp_avoided"` for EVPI and EVSI | Use false positives when the usual practice is to treat everyone |
+| Case weights | `weights` in `nb_val()` | For samples that do not represent the target population, such as case-control samples |
+| Smoothing | `smooth` in `plot()` | Off by default. Check the unsmoothed curve too |
+
+## References {.unnumbered}

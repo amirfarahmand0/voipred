@@ -8,3 +8,4 @@
 ^vignettes/articles$
 ^altdoc$
 ^_quarto$
+^data-raw$

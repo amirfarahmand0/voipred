@@ -1,0 +1,169 @@
+---
+title: "Prior information"
+number-sections: true
+bibliography: references.bib
+knitr:
+  opts_chunk:
+    collapse: true
+    comment: "#>"
+    fig.width: 7
+    fig.height: 4.5
+    dpi: 110
+---
+
+```{r setup}
+#| include: false
+library(voipred)
+library(gt)
+```
+
+voipred works in a Bayesian framework. With the default settings you will
+not notice, because the results are the usual ones. The sections below cover
+net benefit first, then value of information, then how to add prior
+information when you have some.
+
+```{r example}
+#| code-fold: true
+#| code-summary: "Code that prepares the example"
+library(voipred)
+library(gt)
+
+set.seed(2023)
+i <- sample(nrow(gusto))
+dev <- gusto[i[1:5000], ]
+val <- gusto[i[5001:5500], ]
+
+fit_full <- glm(day30 ~ age + Killip + sysbp + pulse + pmi + miloc + sex,
+                family = binomial, data = dev)
+val$p_full <- predict(fit_full, newdata = val, type = "response")
+```
+
+## Three numbers behind net benefit
+
+At a given threshold $t$, the net benefit of a model depends on three
+quantities. They are the prevalence of the outcome, the sensitivity of the
+model (the share of patients with the event who are treated) and its
+specificity (the share of patients without the event who are not treated).
+
+$$NB = \text{prevalence} \times Se - (1 - \text{prevalence}) \times (1 - Sp) \times \frac{t}{1 - t}$$
+
+A validation sample estimates these three numbers, but not exactly. A
+Bayesian analysis describes what we know about each of them with a
+probability distribution, called the posterior. The posterior combines the
+data with whatever was known before, the prior.
+
+## What this means for net benefit
+
+By default voipred uses no prior information. The posterior then rests on
+the data alone, and `nb_val()` returns the net benefit of standard decision
+curve analysis. You get the same numbers as from the dcurves package.
+
+The Bayesian framework changes the net benefit only if you choose to add
+prior information (see @sec-add).
+
+## What this means for value of information
+
+[Value of information](value-of-information.qmd) needs many plausible
+versions of the truth. The posterior provides them. For each draw, voipred
+takes one value of the prevalence, the sensitivity and the specificity from
+their posterior distributions and computes the net benefit of every
+strategy. Several models are drawn together, so two models that agree on
+most patients stay close in every draw.
+
+These distributions have a known form (Beta distributions), so the draws are
+exact. There is no MCMC and no convergence to check.
+
+For survival outcomes, and for binary outcomes with case weights, there is
+no such known form. voipred then uses the Bayesian bootstrap [@rubin1981].
+Each draw gives the patients random weights and recomputes the net benefit.
+
+## The default prior
+
+The header of every result names the prior that was used.
+
+```{r default}
+res <- nb_val(data = val,
+              predicted_risk = "p_full",
+              outcome = "day30",
+              thresholds = seq(0.01, 0.30, by = 0.01),
+              label = "Full")
+res
+```
+
+"prior improper Beta(0, 0)" is the default, `nb_improper()`. It carries no
+information, so the results depend on the data only.
+
+## Adding prior information {#sec-add}
+
+Prior information is available for binary outcomes. You set it with the
+`prior` argument of `nb_val()`, and the value of information functions then
+use it too.
+
+| Prior | What it assumes |
+|---|---|
+| `nb_improper()` | Nothing. This is the default |
+| `nb_jeffreys()` | Very little. Each of the three quantities gets a prior with the weight of 1 patient |
+| `nb_uniform()` | Very little. Each of the three quantities gets a prior with the weight of 2 patients |
+| `nb_beta()` | What you specify, for example a prevalence known from earlier studies |
+| `nb_informative()` | The prior of the bayesDCA package [@cruz2025], made for the ends of the threshold range |
+
+A Beta(a, b) prior counts like a + b patients seen earlier, of whom a had
+the property in question. So `nb_beta(prevalence = c(7, 93))` says that you
+have already seen 100 patients and 7 of them had the event.
+
+```{r prior}
+res_prev <- nb_val(data = val,
+                   predicted_risk = "p_full",
+                   outcome = "day30",
+                   thresholds = seq(0.01, 0.30, by = 0.01),
+                   label = "Full",
+                   prior = nb_beta(prevalence = c(7, 93)))
+res_prev
+```
+
+The header now names the new prior and shows a prevalence of 5.5%, which is
+33 events in 600 patients. The net benefits moved a little as a result.
+
+The same call works with any other prior.
+
+```{r prior-inf}
+res_inf <- nb_val(data = val,
+                  predicted_risk = "p_full",
+                  outcome = "day30",
+                  thresholds = seq(0.01, 0.30, by = 0.01),
+                  label = "Full",
+                  prior = nb_informative())
+```
+
+`prior_shapes` lists the Beta priors that were used at each threshold. The
+columns hold a and b for the sensitivity, the specificity and the
+prevalence. In the first row the sensitivity has a Beta(4.95, 0.05) prior,
+which is a prior mean of 0.99 with the weight of 5 patients.
+
+```{r shapes}
+res_inf$prior_shapes[c(1, 5, 10, 20, 30), ] |>
+  gt() |>
+  fmt_number(columns = -threshold, decimals = 2)
+```
+
+To run a value of information analysis with a prior, pass the result on as
+usual.
+
+```{r evpi}
+set.seed(10)
+e_inf <- evpi(res_inf, n_sim = 5000)
+```
+
+## Common questions
+
+| Question | Answer |
+|---|---|
+| Do I have to choose a prior? | No. The default needs no choice and gives the usual net benefit |
+| Is the analysis harder to run? | No. The code is the same with and without a prior |
+| Do I have to check convergence? | No. The draws are exact and there is no MCMC |
+| Will a prior make my results subjective? | Only where data are scarce. Report the results with and without the prior to show how much it matters |
+
+[Choosing a prior](choosing-priors.qmd) shows what each prior does to the
+results and when one is worth using.
+
+## References {.unnumbered}

@@ -150,8 +150,12 @@ Sadatsafavi et al. (2025) plot EVSI against the future sample size, as
 
 The static plot is a ggplot object (a patchwork object with the
 value-of-information panel): it is drawn when printed, and can be changed
-with the usual \code{+} (e.g. \code{+ ggplot2::coord_cartesian(xlim = c(0, 0.5))}) or
-saved with \code{ggplot2::ggsave()}. With \code{interactive = TRUE} it is a plotly
+with the usual ggplot2 code, e.g. \code{+ ggplot2::labs(title = "Decision curve")}
+or \code{+ ggplot2::theme_bw()}, and saved with \code{ggplot2::ggsave()}. To zoom in,
+give both limits, \code{+ ggplot2::coord_cartesian(xlim = , ylim = )}, as this
+replaces the limits of the plot. With the value-of-information panel, \code{&}
+changes both panels (e.g. \verb{& ggplot2::theme_bw()}) and \code{p[[1]]} and
+\code{p[[2]]} are the two panels. With \code{interactive = TRUE} it is a plotly
 widget: hovering shows the values of every curve at a threshold, the panels
 zoom together, and clicking a legend entry hides or shows a curve; save it
 with \code{htmlwidgets::saveWidget()}.
@@ -178,6 +182,10 @@ res2 <- nb_val(data = df_val_binary,
 plot(res1)
 plot(res1, res2)
 plot(res1, res2, type = "delta")
+# smoothed curves
+plot(res1, res2, smooth = TRUE)
+# the plot is a ggplot object
+plot(res1, res2) + ggplot2::labs(title = "Decision curve") + ggplot2::theme_bw()
 \donttest{
 set.seed(1)
 e <- evpi(res1, n_sim = 200)
