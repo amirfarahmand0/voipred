@@ -7,6 +7,10 @@
   information, Choosing a prior (advanced), Survival and competing risks,
   Subgroups, and Plots, tables and reporting. Net benefit comes first, then
   value of information, then priors (feedback from Lasai).
+* The home page of the website and the README have a short Usage example,
+  for readers who already know net benefit and EVPI and only want the
+  function calls (feedback from Lasai). Its figure is drawn by
+  `data-raw/usage-figure.R`.
 * The articles install voipred with `pak::pak()`, show tables with the gt
   package, and show early how to smooth the curves (`smooth = TRUE`) and how
   to change a plot with ggplot2 code.
