@@ -1,0 +1,15 @@
+// Colours of the voipred logo for the light theme of the website
+// (navy top bar, teal links and heading lines). Used by quarto_website.yml.
+
+/*-- scss:defaults --*/
+$navbar-bg: #14273f;
+$navbar-fg: #ffffff;
+$navbar-hl: #2ec4b6;
+$link-color: #0e7c73;
+$primary: #14273f;
+$code-color: #0e7c73;
+
+/*-- scss:rules --*/
+h2 { border-bottom: 2px solid #2ec4b6; padding-bottom: 0.3rem; }
+.sidebar-item-text.active, .sidebar nav[role="doc-toc"] ul > li > a.active { color: #0e7c73 !important; }
+.table > thead { border-bottom: 2px solid #14273f; }

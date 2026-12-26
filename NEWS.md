@@ -13,6 +13,7 @@
   `data-raw/usage-figure.R`.
 * The side menu of the website no longer lists every function. The
   Reference page lists them by topic (`altdoc/reference.qmd`).
+* The website uses the colours of the logo (`altdoc/voipred.scss`).
 * The articles install voipred with `pak::pak()`, show tables with the gt
   package, and show early how to smooth the curves (`smooth = TRUE`) and how
   to change a plot with ggplot2 code.

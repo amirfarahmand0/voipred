@@ -34,7 +34,7 @@ altdoc::render_docs(path = tmp, verbose = FALSE)
 unlink(file.path(pkg, "docs"), recursive = TRUE)
 file.copy(file.path(tmp, "docs"), pkg, recursive = TRUE)
 docs <- file.path(pkg, "docs")
-unlink(file.path(docs, c("build_site.R", "home.md", "reference.qmd",
+unlink(file.path(docs, c("build_site.R", "home.md", "reference.qmd", "voipred.scss",
                          "quarto_website.yml", "freeze.rds")))
 
 # Links from function names to their help pages. Quarto links the functions of
