@@ -11,6 +11,8 @@
   for readers who already know net benefit and EVPI and only want the
   function calls (feedback from Lasai). Its figure is drawn by
   `data-raw/usage-figure.R`.
+* The side menu of the website no longer lists every function. The
+  Reference page lists them by topic (`altdoc/reference.qmd`).
 * The articles install voipred with `pak::pak()`, show tables with the gt
   package, and show early how to smooth the curves (`smooth = TRUE`) and how
   to change a plot with ggplot2 code.

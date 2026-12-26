@@ -32,7 +32,7 @@ website:
           - text: Plots, tables and reporting
             href: vignettes/reporting.qmd
       - text: Reference
-        href: man/nb_val.qmd
+        href: reference.qmd
     right:
       - icon: github
         href: https://github.com/amirfarahmand0/voipred
@@ -53,8 +53,10 @@ website:
           - vignettes/reporting.qmd
       - section: Advanced
         contents:
-          - vignettes/choosing-priors.qmd
-      - section: $ALTDOC_MAN_BLOCK
+          - text: Choosing a prior
+            file: vignettes/choosing-priors.qmd
+      - text: Reference
+        file: reference.qmd
       - text: Citation
         file: $ALTDOC_CITATION
   page-footer:

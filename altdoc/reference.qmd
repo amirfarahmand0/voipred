@@ -1,0 +1,69 @@
+---
+title: "Reference"
+toc-depth: 2
+---
+
+Every function has a help page. In R, open one with `help()`, for example
+`help(nb_val)`.
+
+## Net benefit
+
+| Function | What it does |
+|---|---|
+| [`nb_val()`](man/nb_val.qmd) | Net benefit of prediction models in a validation sample |
+| [`print()`, `summary()`, `as.data.frame()`](man/summary.voipred_nb.qmd) | Summarise the net benefit of a model |
+| [`plot()`](man/plot.voipred_nb.qmd) | Plot decision curves |
+| [`c()`](man/c.voipred_nb.qmd) | Combine results of `nb_val()` |
+
+: {tbl-colwidths="[42,58]"}
+
+## Value of information
+
+| Function | What it does |
+|---|---|
+| [`evpi()`](man/evpi.qmd) | EVPI, P(useful) and P(best) |
+| [`evsi()`](man/evsi.qmd) | Expected value of sample information (EVSI) for model validation |
+| [`print()`, `summary()`, `as.data.frame()`](man/summary.voipred_voi.qmd) | Summarise value-of-information results |
+| [`plot()` of EVPI](man/plot.voipred_evpi.qmd) | Plot the expected value of perfect information |
+| [`plot()` of EVSI](man/plot.voipred_evsi.qmd) | Plot the expected value of sample information |
+| [`plot()` of P(useful)](man/plot.voipred_p_useful.qmd) | Plot the probability that a model is useful |
+| [`plot()` of P(best)](man/plot.voipred_p_best.qmd) | Plot the probability that each strategy is the best |
+
+: {tbl-colwidths="[42,58]"}
+
+## Priors
+
+| Function | What it does |
+|---|---|
+| [`nb_improper()`, `nb_uniform()`, `nb_jeffreys()`, `nb_beta()`](man/nb_priors.qmd) | Priors for the net benefit |
+| [`nb_informative()`](man/nb_informative.qmd) | Informative prior of bayesDCA, which varies with the threshold |
+
+: {tbl-colwidths="[42,58]"}
+
+## Censoring and subgroups
+
+| Function | What it does |
+|---|---|
+| [`cipcw_control()`](man/cipcw_control.qmd) | Settings for conditional IPCW net benefit (optional) |
+| [`k_value()`](man/k_value.qmd) | The K-value from subgroup-specific net benefits |
+
+: {tbl-colwidths="[42,58]"}
+
+## Data
+
+| Data set | What it holds |
+|---|---|
+| [`gusto`](man/gusto.qmd) | GUSTO-I trial data |
+
+: {tbl-colwidths="[42,58]"}
+
+## Functions moved from predtools
+
+| Function | What it does |
+|---|---|
+| [`evpi_val()`](man/evpi_val.qmd) | EVPI for model validation, with the interface of predtools |
+| [`mu_max_trunc_bvn()`](man/mu_max_trunc_bvn.qmd) | Expected maximum of a bivariate normal and zero |
+| [`calc_NB_moments()`](man/calc_NB_moments.qmd) | Mean, SD and correlation of the net benefits of a model and of treating all |
+
+
+: {tbl-colwidths="[42,58]"}
