@@ -163,6 +163,35 @@ test_that("the own Cox baseline hazard equals survival::basehaz", {
   }
 })
 
+test_that("the own Cox baseline hazard equals its definition, event time by event time", {
+  by_definition <- function(m) {
+    tt <- m$y[, 1]; ev <- m$y[, 2] == 1
+    w <- if (is.null(m$weights)) rep(1, length(tt)) else m$weights
+    r <- w * exp(m$linear.predictors)
+    ut <- sort(unique(tt[ev]))
+    cumsum(vapply(ut, function(t) {
+      dd <- ev & tt == t
+      R <- sum(r[tt >= t])
+      if (m$method != "efron") return(sum(w[dd]) / R)
+      k <- seq_len(sum(dd)) - 1
+      sum(mean(w[dd]) / (R - k / sum(dd) * sum(r[dd])))
+    }, numeric(1)))
+  }
+  set.seed(12)
+  d <- data.frame(x = rnorm(60), y = rexp(60), ev = rbinom(60, 1, 0.5), w = rexp(60))
+  d$one <- as.integer(seq_len(60) == 7)              # a single event
+  for (ties in c("efron", "breslow")) for (digits in c(8, 0)) {
+    d$tt <- round(d$y, digits) + 1                    # no ties, or many
+    for (f in list(survival::Surv(tt, ev) ~ x, survival::Surv(tt, one) ~ 1)) {
+      m <- survival::coxph(f, data = d, weights = w, ties = ties)
+      expect_equal(cox_basehaz(m)$hazard, by_definition(m), tolerance = 1e-12)
+    }
+  }
+  # no event at all: no hazard
+  m$y[, 2] <- 0
+  expect_equal(nrow(cox_basehaz(m)), 0)
+})
+
 test_that("aorsf oblique survival forest", {
   s <- rott_split()
   ao <- aorsf::orsf(s$dev, surv_formula, n_tree = 100)

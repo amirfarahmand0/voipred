@@ -1,5 +1,12 @@
 # voipred 0.0.2.9000
 
+## Speed
+
+* EVPI and EVSI with cIPCW are much faster in large samples, with the same
+  results. The baseline hazard of the censoring model, needed in every draw,
+  is computed without a loop over the censoring times. With 5,488 patients,
+  20 draws take 0.6 instead of 33 seconds.
+
 ## Documentation
 
 * The tutorial is now a set of short articles instead of one long page: Get

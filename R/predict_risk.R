@@ -735,23 +735,31 @@ cox_simple <- function(model) {
 }
 
 # Centered baseline cumulative hazard (Efron or Breslow, as survival::basehaz).
+# Refitted in every draw with cIPCW, so without a loop over the event times.
 cox_basehaz <- function(model) {
   y <- model$y
   tt <- y[, 1]; ev <- y[, 2]
   w <- if (is.null(model$weights)) rep(1, length(tt)) else model$weights
   r <- w * exp(model$linear.predictors)
-  ut <- sort(unique(tt[ev == 1]))
-  efron <- identical(model$method, "efron")
+  d <- which(ev == 1)
+  ut <- sort(unique(tt[d]))
+  if (!length(ut)) return(data.frame(hazard = numeric(0), time = numeric(0)))
+  # patients at risk at each event time: one sort and a running total
   o <- order(tt, decreasing = TRUE)
   risk_sum <- cumsum(r[o])
-  at_risk <- function(t) risk_sum[sum(tt[o] >= t)]
-  inc <- vapply(ut, function(t) {
-    dd <- ev == 1 & tt == t
-    R <- at_risk(t)
-    if (!efron) return(sum(w[dd]) / R)
-    D <- sum(r[dd]); m <- sum(dd)
-    sum((sum(w[dd]) / m) / (R - (0:(m - 1)) / m * D))
-  }, numeric(1))
+  R <- risk_sum[length(tt) - findInterval(ut, sort(tt), left.open = TRUE)]
+  # totals over the patients with the event at each event time
+  g <- match(tt[d], ut)
+  W <- as.vector(rowsum(w[d], g))
+  if (!identical(model$method, "efron")) {
+    inc <- W / R
+  } else {
+    D <- as.vector(rowsum(r[d], g))
+    m <- tabulate(g, length(ut))
+    i <- rep(seq_along(ut), m)
+    k <- sequence(m) - 1
+    inc <- as.vector(rowsum((W[i] / m[i]) / (R[i] - k / m[i] * D[i]), i))
+  }
   data.frame(hazard = cumsum(inc), time = ut)
 }
 
