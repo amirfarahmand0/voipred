@@ -11,6 +11,7 @@ test_that("a glm whose predictions are not probabilities is rejected", {
 })
 
 test_that("ranger: the risk is the probability of class 1", {
+  skip_if_not_installed("riskRegression")
   skip_if_not_installed("ranger")
   s <- gusto_split()
   rf <- ranger::ranger(factor(day30) ~ age + Killip + sysbp + pulse, data = s$dev,
@@ -20,6 +21,7 @@ test_that("ranger: the risk is the probability of class 1", {
 })
 
 test_that("ranger: numeric 0/1 outcome (unnamed columns) gives the second column", {
+  skip_if_not_installed("riskRegression")
   skip_if_not_installed("ranger")
   s <- gusto_split()
   rf <- ranger::ranger(day30 ~ age + Killip + sysbp + pulse, data = s$dev,
@@ -29,6 +31,7 @@ test_that("ranger: numeric 0/1 outcome (unnamed columns) gives the second column
 })
 
 test_that("ranger: a class-only forest is rejected with advice", {
+  skip_if_not_installed("riskRegression")
   skip_if_not_installed("ranger")
   s <- gusto_split()
   rf <- ranger::ranger(factor(day30) ~ age + Killip, data = s$dev,

@@ -91,6 +91,40 @@
 #' outcomes use only the improper prior: their net benefit is the usual
 #' Kaplan-Meier, Aalen-Johansen or cIPCW estimate.
 #'
+#' **Case-control data.** In a case-control study the investigators decide how
+#' many patients with and without the event are included, so the share of
+#' events in `data` is not the prevalence, and the usual net benefit is wrong.
+#' With `prevalence`, the known prevalence \eqn{\rho} in the population where
+#' the model would be used, only the sensitivity and the specificity are
+#' estimated from `data` and
+#' \deqn{NB_{model}(z) = \rho \, \widehat{Se}(z) - (1 - \rho) \, \{1 - \widehat{Sp}(z)\} \, \frac{z}{1-z},}
+#' as in `dcurves::dca(prevalence = )`. It applies to everything that is
+#' computed from the result:
+#' * the prevalence is the same in every draw of [evpi()] and [evsi()] and of
+#'   the credible intervals, so they show the uncertainty of the sensitivity
+#'   and specificity only. If the prevalence is not known well, repeat the
+#'   analysis with a few plausible values;
+#' * priors on the sensitivity and specificity work as usual. The prevalence
+#'   has no prior;
+#' * the future study of [evsi()] is a case-control study with the same share
+#'   of events as `data`;
+#' * with `subgroup`, the prevalence and the size of each subgroup in the
+#'   population follow from `prevalence` and from the shares of the patients
+#'   with and without the event who are in the subgroup (Bayes' rule). This
+#'   assumes that the cases and the controls are random samples. If they were
+#'   matched on the subgroup variable, analyse each subgroup on its own with
+#'   its own `prevalence`;
+#' * the counts `TP`, `FP`, `FN` and `TN` are those of `data`.
+#'
+#' The predicted risks are used as they are. A model that was developed on
+#' case-control data gives risks that are too high (or too low) for the
+#' population, and they must be corrected first.
+#'
+#' `prevalence` is for binary outcomes. For a study with follow-up in which
+#' patients were sampled by their outcome (case-cohort, nested case-control),
+#' give `weights` instead: one over the probability that the patient was
+#' sampled.
+#'
 #' **Predicted risks.** Validation needs only the predicted risks of the
 #' patients in `data`: give them with `predicted_risk`, a numeric vector with
 #' one risk per row of `data`, e.g. `predicted_risk = val$p`. The name of the
@@ -173,8 +207,11 @@
 #' * **By default**, from the model alone. voipred keeps no list of models: it
 #'   uses `predict()` with `type = "response"` or `type = "prob"`, or
 #'   `riskRegression::predictRisk()` (at `horizon`, and for `cause`), and its
-#'   own prediction code only for models these get wrong. Checked in the
-#'   tests against each package's own predictions:
+#'   own prediction code for models these get wrong. The riskRegression
+#'   package is optional. Some models need it (e.g. `ranger`,
+#'   `randomForestSRC`, `CSC`, `FGR` and `prodlim`), and voipred then asks you
+#'   to install it.
+#'   Checked in the tests against each package's own predictions:
 #'   * binary: `glm` (logit, probit, cloglog), `logistf`, `mgcv::gam`,
 #'     `earth`, `rpart`, `partykit::ctree`, `randomForest`, `ranger`
 #'     (`probability = TRUE`), `gbm`, `xgboost`, `lightgbm`, `catboost`,
@@ -283,6 +320,10 @@
 #'   model of `cipcw = ~ covariates` is fitted with them; they are not passed
 #'   to the prediction model, nor to a censoring model you fitted yourself.
 #'   Only with the improper prior.
+#' @param prevalence Optional, for a binary outcome in a case-control study:
+#'   the known prevalence of the outcome in the population, a number between 0
+#'   and 1, e.g. `0.05`. Default `NULL`: the prevalence is estimated from
+#'   `data`. See "Case-control data". Not together with `weights`.
 #' @param prior The prior (see "Prior" and [nb_priors]). Default
 #'   [nb_improper()]: no prior information, the data only, which gives the
 #'   usual net benefit. For a binary outcome, prior information can be added
@@ -373,11 +414,13 @@
 #'   * `prior_shapes` (binary outcome): the shapes \eqn{(a, b)} of the Beta
 #'     priors used at each threshold, for the sensitivity and specificity
 #'     (`se_a`, `se_b`, `sp_a`, `sp_b`) and the prevalence (`prev_a`,
-#'     `prev_b`): the same at every threshold, except for [nb_informative()];
+#'     `prev_b`; `NA` with a known `prevalence`): the same at every threshold,
+#'     except for [nb_informative()];
 #'   * `outcome`: the outcome type (`"binary"`, `"survival"` or
 #'     `"competing"`), the number of patients `n`, the `prevalence` (binary:
 #'     the posterior mean event rate; survival: the estimated risk of the
-#'     event, or of `cause`, by the horizon), `events` (binary), `event_level` (binary, when
+#'     event, or of `cause`, by the horizon), `known_prevalence` (only with
+#'     `prevalence`), `events` (binary), `event_level` (binary, when
 #'     the outcome is a factor: the level counted as the event), and for
 #'     survival outcomes `horizon`, `cause` and `censoring` (`"km"` or
 #'     `"cipcw"`);
@@ -470,6 +513,16 @@
 #'        thresholds = c(0.05, 0.1),
 #'        prior = nb_beta(prevalence = c(7, 93)))
 #'
+#' # A case-control study: 100 patients who died and 100 who survived, from a
+#' # population in which 7% die
+#' died <- which(df_val_binary$day30 == 1)[1:100]
+#' survived <- which(df_val_binary$day30 == 0)[1:100]
+#' nb_val(data = df_val_binary[c(died, survived), ],
+#'        predicted_risk = "p",
+#'        outcome = "day30",
+#'        thresholds = c(0.05, 0.1),
+#'        prevalence = 0.07)
+#'
 #' # Survival: death by 5 years (Rotterdam breast cancer data)
 #' library(survival)
 #' rott <- rotterdam
@@ -523,7 +576,7 @@
 #' @export
 nb_val <- function(data, predicted_risk = NULL, outcome,
                    thresholds = seq(0, 0.99, by = 0.01), horizon = NULL, cause = NULL,
-                   cipcw = NULL, weights = NULL,
+                   cipcw = NULL, weights = NULL, prevalence = NULL,
                    prior = nb_improper(), predict_function = NULL,
                    label = NULL, subgroup = NULL, interval = NULL, n_sim = 1000) {
   call <- match.call()
@@ -549,6 +602,7 @@ nb_val <- function(data, predicted_risk = NULL, outcome,
   n <- nrow(data)
   w <- check_weights(weights, n)
   check_prior(prior, info, w)
+  known <- known_prevalence(prevalence, info, w, prior)
   pf <- check_predict_function(predict_function, inputs, labels)
   check_prediction_routes(inputs, labels, pf, info)
 
@@ -569,7 +623,7 @@ nb_val <- function(data, predicted_risk = NULL, outcome,
   nb_model <- vector("list", M)
   if (info$type == "binary") {
     for (m in seq_len(M)) {
-      res <- bayes_nb_mean(info$y, P[, m], thresholds, prior, w)
+      res <- bayes_nb_mean(info$y, P[, m], thresholds, prior, w, known$value)
       nb_model[[m]] <- res$NB_model
     }
     observed <- list(y = info$y)
@@ -609,6 +663,7 @@ nb_val <- function(data, predicted_risk = NULL, outcome,
     }
   }
   outcome_info$prevalence <- res$prevalence
+  outcome_info$known_prevalence <- known
 
   est <- do.call(rbind, lapply(seq_len(M), function(m)
     data.frame(threshold = thresholds, model = labels[m], NB_model = nb_model[[m]],
@@ -617,7 +672,8 @@ nb_val <- function(data, predicted_risk = NULL, outcome,
   est$net_FP_avoided <- net_fp_avoided(est$NB_model, est$NB_all, est$threshold)
   rownames(est) <- NULL
   out <- structure(list(call = call, models = labels, estimates = est, prior = prior,
-                        prior_shapes = if (info$type == "binary") prior_shapes(prior, thresholds),
+                        prior_shapes = if (info$type == "binary")
+                          prior_shapes(prior, thresholds, known = !is.null(known)),
                         outcome = outcome_info, risk = P, observed = observed, weights = w,
                         counts = counts, cipcw = cw,
                         fingerprint = data_fingerprint(data)),
@@ -627,9 +683,10 @@ nb_val <- function(data, predicted_risk = NULL, outcome,
     # the value of information work on it)
     sub <- subgroup_results(sgp$group, data, outcome_object(outcome, data), P, labels,
                             thresholds, horizon, cause, censoring, cws, w, prior,
-                            interval, n_sim, parent = out)
+                            interval, n_sim, parent = out, known = known)
     out$subgroups <- list(variable = sgp$variable, group = sgp$group,
                           estimates = sub$estimates, results = sub$results)
+    if (!is.null(known)) out$subgroups$shares <- known_shares(sgp$group, info$y, known)
   }
   if (!is.null(interval)) {
     out <- add_intervals(out, interval, n_sim)
@@ -762,6 +819,7 @@ voi_info <- function(r) {
             weights = r$weights, prior = r$prior)
   if (o$type == "binary") {
     v$y <- r$observed$y
+    v$known <- o$known_prevalence
   } else {
     v[c("time", "status", "k", "horizon", "censoring")] <-
       list(r$observed$time, r$observed$status, o$k, o$horizon, o$censoring)
@@ -1221,6 +1279,12 @@ check_prediction_routes <- function(inputs, labels, pf, info) {
   if (!any(miss)) return(invisible())
   cls <- vapply(inputs[miss], function(i) class(i$value)[1], character(1))
   several <- length(inputs) > 1
+  # models that only need the (optional) riskRegression package
+  rr <- if (is.null(rr_missing())) FALSE
+        else vapply(inputs[miss], function(i) needs_rr(i$value), logical(1))
+  if (any(rr))
+    stop(if (several) paste0("\"", labels[miss][rr][1], "\": "),
+         needs_rr_message(cls[rr][1]), call. = FALSE)
   many <- sum(miss) > 1
   what <- if (several) paste0("\"", labels[miss], "\" (", cls, ")", collapse = ", ")
           else paste0("this ", cls, " model")
@@ -1249,7 +1313,8 @@ has_route <- function(model, info) {
                                                             envir = envir)),
                logical(1)))
   if (found("predict_risk", topenv(environment(has_route))) ||
-      found("predictRisk", asNamespace("riskRegression"))) return(TRUE)
+      (is.null(rr_missing()) && found("predictRisk", asNamespace("riskRegression"))))
+    return(TRUE)
   info$type == "binary" && found("predict", globalenv())
 }
 
@@ -1307,6 +1372,58 @@ check_prior <- function(prior, info, weights) {
     stop("Case weights can only be used with the improper prior, nb_improper().",
          call. = FALSE)
   invisible()
+}
+
+
+# `prevalence`, the known prevalence of a case-control study: NULL, or a list
+# with `population` (the number given) and `value` (the prevalence of these
+# patients: the same number, or for a subgroup the prevalence it implies).
+# nb_val() gives each subgroup a list with `population` and the numbers of
+# cases and controls of the whole study. The shares of the cases and of the
+# controls that are in the subgroup then give, by Bayes' rule, its prevalence.
+known_prevalence <- function(prevalence, info, weights, prior) {
+  if (is.null(prevalence)) return(NULL)
+  if (is.list(prevalence)) {
+    known <- prevalence
+    known$value <- subgroup_prevalence(known$population, sum(info$y == 1) / known$cases,
+                                       sum(info$y == 0) / known$controls)
+    return(known)
+  }
+  if (info$type != "binary")
+    stop("`prevalence` is for a binary outcome. When patients of a study with follow-up ",
+         "were sampled by their outcome (e.g. a case-cohort or nested case-control ",
+         "study), give `weights` instead: one over each patient's probability of ",
+         "being sampled.", call. = FALSE)
+  if (!is.numeric(prevalence) || length(prevalence) != 1 || is.na(prevalence) ||
+      prevalence <= 0 || prevalence >= 1)
+    stop("`prevalence` must be a single number between 0 and 1, the known prevalence ",
+         "of the outcome in the population (e.g. 0.05), or NULL to estimate it from ",
+         "`data`.", call. = FALSE)
+  if (!is.null(weights))
+    stop("Give `prevalence` or `weights`, not both: each of them corrects for how the ",
+         "patients were sampled.", call. = FALSE)
+  if (!any(info$y == 1) || !any(info$y == 0))
+    stop("With a known `prevalence`, `data` must have patients with and without the ",
+         "event: the sensitivity and the specificity are estimated from them.",
+         call. = FALSE)
+  own <- if (prior$type == "informative") !identical(prior$prevalence, c(1, 1))
+         else prior$type == "beta" && sum(prior$prevalence) > 0
+  if (own)
+    stop("The prevalence is known, so it has no prior. Give `prevalence`, or a prior on ",
+         "the prevalence in `prior`, not both.", call. = FALSE)
+  list(population = as.numeric(prevalence), value = as.numeric(prevalence))
+}
+
+# The prevalence of a subgroup that has the shares `cases` of the patients with
+# and `controls` of those without the event, for a population prevalence `p`.
+subgroup_prevalence <- function(p, cases, controls)
+  p * cases / (p * cases + (1 - p) * controls)
+
+# The shares of the subgroups in the population, from its known prevalence.
+known_shares <- function(g, y, known) {
+  p <- known$population
+  s <- p * prop.table(table(g[y == 1])) + (1 - p) * prop.table(table(g[y == 0]))
+  stats::setNames(as.vector(s), names(s))
 }
 
 

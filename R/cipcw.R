@@ -28,7 +28,8 @@
 #' (`Surv(time, status == "censored")`, not `status != cause`). voipred
 #' predicts from the model the probability of remaining uncensored just before
 #' each patient's own time and at the horizon, in the same way as it predicts
-#' risks from a model in [nb_val()]: through `riskRegression::predictRisk()` (e.g.
+#' risks from a model in [nb_val()]: through `riskRegression::predictRisk()`, from
+#' the optional riskRegression package (e.g.
 #' `coxph` with `x = TRUE`, `rms::cph`, `survreg`, `flexsurvreg`, `ranger`,
 #' `randomForestSRC`, a Kaplan-Meier `prodlim` fit), or voipred's own code for
 #' models riskRegression cannot handle (`coxph` without `x = TRUE`, `aorsf`,
@@ -172,6 +173,7 @@
 #'        thresholds = c(0.1, 0.2, 0.3),
 #'        cipcw = cipcw_control(model = cens_fit, min_prob = NULL))
 #'
+#' @examplesIf requireNamespace("ranger", quietly = TRUE) && requireNamespace("riskRegression", quietly = TRUE)
 #' # a flexible censoring model: a random survival forest (ranger), fitted on
 #' # the validation data with the censored patients as the events
 #' df_val_survival$censored <- 1 - df_val_survival$death

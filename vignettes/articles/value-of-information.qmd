@@ -153,10 +153,8 @@ At `r pct(ee$threshold[k])` the uncertainty costs about
 that justifies a new study depends on how many patients the decision affects
 and on what the study would cost.
 
-At 2% EVPI is 0. The full model treated all 26 patients who died at that
-threshold, and with the default settings it then cannot lose to "Treat All"
-in any draw. Zeros at the ends of the threshold range deserve some caution
-(see @sec-ends).
+The warning is about the two lowest thresholds, where EVPI is 0. There we
+simply have too few patients, and @sec-zero explains what to do.
 
 ### Relative EVPI
 
@@ -260,6 +258,46 @@ the value of more data are read together.
 #| fig.height: 6.5
 plot(res, evpi = e, evsi = o)
 ```
+
+## When EVPI is 0 because of too few patients {#sec-zero}
+
+EVPI is 0 when the same strategy wins in every draw. In a large sample that
+is good news. In a small sample it can also happen because a certain kind of
+patient is missing from the data.
+
+At a threshold of 2%, all 26 patients who died have a predicted risk above
+the threshold. The full model misses none of them, so in every draw it finds
+every death and it can never lose to "Treat All". But 26 deaths are few.
+A larger sample could well contain a patient who died despite a risk below
+2%.
+
+`evpi()` and `evsi()` give a warning when a zero could come from such a gap
+in the data. Do not read it as "no more data needed". P(useful) and P(best)
+are too certain at these thresholds as well.
+
+A weak prior solves the problem, because it leaves some room for the
+patients we did not see.
+
+```{r zero}
+res_uniform <- nb_val(data = val,
+                      predicted_risk = list(Full = "p_full", `Age only` = "p_age"),
+                      outcome = "day30",
+                      thresholds = seq(0.01, 0.30, by = 0.01),
+                      prior = nb_uniform())
+set.seed(10)
+e_uniform <- evpi(res_uniform, n_sim = 5000)
+
+data.frame(threshold = c(0.01, 0.02),
+           default = 1e5 * e$estimates$EVPI[1:2],
+           uniform = 1e5 * e_uniform$estimates$EVPI[1:2]) |>
+  gt() |>
+  fmt_number(columns = -threshold, decimals = 0) |>
+  tab_spanner("EVPI per 100,000 patients", columns = -threshold) |>
+  cols_label(default = "Default prior", uniform = "Uniform prior")
+```
+
+For survival outcomes and with case weights there is no prior to change.
+Treat EVPI as unknown at the thresholds in the warning.
 
 ## A caution about the ends of the curve {#sec-ends}
 

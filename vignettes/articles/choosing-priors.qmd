@@ -71,6 +71,7 @@ The function below runs `nb_val()` and `evpi()` with each prior and collects
 the results.
 
 ```{r compare}
+#| warning: false
 priors <- list("No prior (default)" = nb_improper(),
                "Jeffreys" = nb_jeffreys(),
                "Uniform" = nb_uniform(),
@@ -154,7 +155,8 @@ Look at the lowest thresholds in the small sample. Without a prior, EVPI is
 exactly 0 there. At these thresholds the model treats every patient who
 died, so the observed sensitivity is 100%. With no prior, voipred then takes
 the sensitivity to be 100% in every draw, the model can never do worse than
-"Treat All", and there seems to be nothing left to learn.
+"Treat All", and there seems to be nothing left to learn. `evpi()` gives a
+warning about such zeros, which we turned off in the code above.
 
 That is too confident for a sample with `r sum(val$day30[1:100])` deaths. A
 weak prior admits that the true sensitivity could be a little below 100%,

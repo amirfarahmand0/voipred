@@ -144,7 +144,8 @@ peaks at a threshold of `r pct(ee$threshold[k])`, where the two models are
 hard to tell apart. There, the uncertainty is expected to cost about
 `r round(1e5 * ee$EVPI[k])` net true positives per 100,000 patients.
 [Value of information](value-of-information.qmd) explains this number from
-the ground up.
+the ground up, and also the warning about the zeros at the lowest
+thresholds.
 
 ## The functions
 

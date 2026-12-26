@@ -54,7 +54,9 @@ plot(res, evpi = e)
 
 `summary(res)` and `summary(e)` print the numbers, and `as.data.frame()`
 returns them for your own tables. `evsi(res, future_n = 1000)` gives the
-expected value of a further validation study with 1,000 patients.
+expected value of a further validation study with 1,000 patients. `evpi()`
+gives a warning here, because 500 patients are too few to trust the zeros at
+the lowest thresholds.
 [Get started](https://amirfarahmand0.github.io/voipred/vignettes/voipred.html) walks through the same example step by step.
 
 ## Tutorial

@@ -16,6 +16,8 @@
 #    same with `cause` by label, then by position. A failed route is retried with
 #    only the model's covariate columns of `newdata`.
 #
+# riskRegression is optional: rr_predict_risk() asks for it when a model needs it.
+#
 # The output is read generically (a vector; one column per class, the event
 # column taken; or a curve per patient, list(time, surv) or list(time, cif),
 # read at the horizon) and checked: one probability per row, no NA, values in
@@ -39,6 +41,7 @@ predict_risk.default <- function(model, newdata, horizon = NULL, cause = NULL, .
                            horizon, cause, ...)
   else out2 <- NULL
   if (usable(out2)) out <- out2
+  if (inherits(out, "needs_riskRegression")) stop(conditionMessage(out), call. = FALSE)
   if (!usable(out))
     stop("Could not get predicted risks from this ", class(model)[1], " model",
          if (inherits(out, "error")) paste0(" (", trimws(conditionMessage(out)), ")")
@@ -53,20 +56,23 @@ predict_risk.default <- function(model, newdata, horizon = NULL, cause = NULL, .
 
 standard_route <- function(model, newdata, horizon, cause, ...) {
   if (is.null(horizon)) {
-    out <- try_route(stats::predict(model, newdata = newdata, type = "response"))
+    out <- first <- try_route(stats::predict(model, newdata = newdata, type = "response"))
     if (!usable(out)) out <- try_route(stats::predict(model, newdata = newdata, type = "prob"))
-    if (!usable(out)) out <- try_route(riskRegression::predictRisk(model, newdata = newdata))
+    if (!usable(out)) out <- try_route(rr_predict_risk(model, newdata = newdata))
+    # riskRegression is not the problem when predict() itself fails (e.g. a
+    # covariate is missing)
+    if (inherits(out, "needs_riskRegression") && inherits(first, "error")) out <- first
   } else if (is.null(cause)) {
-    out <- try_route(riskRegression::predictRisk(model, newdata = newdata, times = horizon))
+    out <- try_route(rr_predict_risk(model, newdata = newdata, times = horizon))
   } else {
     # the cause as labelled in the outcome; if the model codes causes by
     # number, its position among the outcome's event levels
-    out <- try_route(riskRegression::predictRisk(model, newdata = newdata,
-                                                 times = horizon, cause = cause))
+    out <- try_route(rr_predict_risk(model, newdata = newdata, times = horizon,
+                                     cause = cause))
     k <- list(...)$cause_index
     if (!usable(out) && !is.null(k))
-      out <- try_route(riskRegression::predictRisk(model, newdata = newdata,
-                                                   times = horizon, cause = k))
+      out <- try_route(rr_predict_risk(model, newdata = newdata, times = horizon,
+                                       cause = k))
   }
   out
 }
@@ -74,6 +80,40 @@ standard_route <- function(model, newdata, horizon, cause, ...) {
 try_route <- function(expr) {
   tryCatch(suppressWarnings(expr), error = function(e) e)
 }
+
+# riskRegression::predictRisk(), for the models that have no other route. The
+# package is optional (it needs many other packages), so it is asked for only
+# here, when a model needs it.
+rr_predict_risk <- function(model, ...) {
+  if (!is.null(rr_missing())) {
+    if (!needs_rr(model))
+      stop("there is no built-in way to predict from it", call. = FALSE)
+    stop(structure(class = c("needs_riskRegression", "error", "condition"),
+                   list(message = needs_rr_message(class(model)[1]), call = NULL)))
+  }
+  riskRegression::predictRisk(model, ...)
+}
+
+# NULL when riskRegression can be used, otherwise what is wrong with it.
+rr_missing <- function(min = "2026.3.11") {
+  if (!requireNamespace("riskRegression", quietly = TRUE)) return("is not installed")
+  v <- utils::packageVersion("riskRegression")
+  if (v < min) paste0("is too old here (", v, "; ", min, " or later is needed)")
+}
+
+# The models that riskRegression::predictRisk() can predict from and voipred
+# has no other route for.
+needs_rr <- function(model)
+  inherits(model, c("ARR", "BinaryTree", "CauseSpecificCox", "Cforest", "Ctree", "FGR",
+                    "GLMnet", "Hal9001", "SuperPredictor", "aalen", "comprisk", "cox.aalen",
+                    "penfitS3", "prodlim", "ranger", "rfsrc", "riskRegression", "selectCox",
+                    "singleEventCB", "survfit", "wglm"))
+
+needs_rr_message <- function(cls)
+  paste0("To predict from this ", cls, " model, voipred needs the riskRegression package, ",
+         "which ", rr_missing(), ". Install it with install.packages(\"riskRegression\") ",
+         "and run this again. You can also do without it: predict the risks yourself and ",
+         "give them as `predicted_risk`, or give a `predict_function`.")
 
 # A route's output is usable if it is numeric (or a data frame / list of
 # shapes as_risk() understands) and not entirely missing.
@@ -461,6 +501,15 @@ feature_matrix <- function(model, newdata, feats) {
   as.matrix(x)
 }
 
+# A binary model used for a survival outcome (nb_val() warns about it): its
+# probabilities are the risks. riskRegression does the same.
+#' @exportS3Method predict_risk glm
+predict_risk.glm <- function(model, newdata, horizon = NULL, cause = NULL, ...) {
+  if (is.null(horizon) || is.null(rr_missing())) return(NextMethod())
+  check_covariates(model, newdata)
+  finish_risk(stats::predict(model, newdata = newdata, type = "response"), newdata)
+}
+
 # Survival models. Each gives S(t | x); the risk by the horizon is 1 - S.
 
 #' @exportS3Method predict_risk coxph
@@ -525,8 +574,10 @@ predict_risk.flexsurvreg <- function(model, newdata, horizon = NULL, cause = NUL
 
 #' @exportS3Method predict_risk survreg
 predict_risk.survreg <- function(model, newdata, horizon = NULL, cause = NULL, ...) {
-  # riskRegression mismatches the scales of a stratified survreg
-  if (is.null(horizon) || length(model$scale) == 1) return(NextMethod())
+  # riskRegression mismatches the scales of a stratified survreg, and is not
+  # needed for the others
+  if (is.null(horizon) || (length(model$scale) == 1 && is.null(rr_missing())))
+    return(NextMethod())
   check_covariates(model, newdata)
   finish_risk(1 - surv_at(model, newdata, rep(horizon, nrow(newdata))), newdata)
 }
@@ -675,10 +726,10 @@ surv_at.default <- function(model, newdata, times, side = "right") {
   out <- numeric(nrow(newdata))
   for (ch in split(seq_len(nrow(newdata)), ceiling(seq_len(nrow(newdata)) / 250))) {
     tg <- sort(unique(times[ch] - eps))
-    r <- try_route(riskRegression::predictRisk(model, newdata = newdata[ch, , drop = FALSE],
-                                               times = tg))
+    r <- try_route(rr_predict_risk(model, newdata = newdata[ch, , drop = FALSE], times = tg))
+    if (inherits(r, "needs_riskRegression")) stop(conditionMessage(r), call. = FALSE)
     if (inherits(r, "error") && !is.null(vars <- model_covariates(model)))
-      r <- try_route(riskRegression::predictRisk(
+      r <- try_route(rr_predict_risk(
         model, newdata = newdata[ch, intersect(vars, names(newdata)), drop = FALSE], times = tg))
     if (inherits(r, "error"))
       stop("Could not get survival probabilities from this ", class(model)[1],
@@ -765,22 +816,25 @@ cox_basehaz <- function(model) {
 
 #' @exportS3Method
 surv_at.survreg <- function(model, newdata, times, side = "right") {
-  if (length(model$scale) == 1) return(NextMethod())
-  # one scale per stratum: S(t) = 1 - F((log t - lp) / scale_stratum)
-  tt <- stats::terms(model)
-  sp <- attr(tt, "specials")$strata
-  st_call <- attr(tt, "variables")[[1 + sp[1]]]
-  env <- new.env(parent = environment(tt))
-  env$strata <- survival::strata
-  lab <- as.character(eval(st_call, newdata, env))
-  sc <- model$scale[lab]
-  if (anyNA(sc))
-    stop("Some strata of the validation data are not among the survreg ",
-         "model's strata.", call. = FALSE)
+  if (length(model$scale) == 1 && is.null(rr_missing())) return(NextMethod())
+  # S(t) = 1 - F((log t - lp) / scale), with one scale per stratum
+  sc <- model$scale
+  if (length(sc) > 1) {
+    tt <- stats::terms(model)
+    sp <- attr(tt, "specials")$strata
+    st_call <- attr(tt, "variables")[[1 + sp[1]]]
+    env <- new.env(parent = environment(tt))
+    env$strata <- survival::strata
+    lab <- as.character(eval(st_call, newdata, env))
+    sc <- sc[lab]
+    if (anyNA(sc))
+      stop("Some strata of the validation data are not among the survreg ",
+           "model's strata.", call. = FALSE)
+  }
   eps <- if (side == "left") 1e-9 * max(1, max(times)) else 0
   lp <- stats::predict(model, newdata = newdata, type = "lp")
   unname(1 - survival::psurvreg(times - eps, mean = lp, scale = sc,
-                                distribution = model$dist))
+                                distribution = model$dist, parms = model$parms))
 }
 
 #' @exportS3Method

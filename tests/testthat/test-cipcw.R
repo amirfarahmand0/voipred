@@ -104,6 +104,7 @@ test_that("a censoring model gives the same result as its weights given by hand"
 })
 
 test_that("with Kaplan-Meier censoring weights, the risk by the horizon is 1 - KM", {
+  skip_if_not_installed("riskRegression")
   # IPCW with the marginal KM of censoring reproduces the KM estimate exactly.
   # (Exact without ties between event and censoring times: at a tie, the
   # reverse KM counts the patient with the event as still at risk of censoring.)
@@ -175,6 +176,7 @@ test_that("the censoring model's covariates must be in the data", {
 })
 
 test_that("small censoring probabilities: warning, optional truncation, error at 0", {
+  skip_if_not_installed("riskRegression")
   d <- sim_surv(3000, informative = TRUE, seed = 3)
   d$x3 <- d$x2
   p <- 1 - exp(-0.15 * exp(d$lp1) * 5^1.3)

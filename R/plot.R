@@ -779,6 +779,7 @@ check_comparable <- function(a, b, la, lb) {
     "cause" = !same("cause"),
     "censoring method" = !same("censoring"),
     "prior" = !identical(a$prior, b$prior),
+    "known prevalence" = !same("known_prevalence"),
     "case weights" = !identical(a$weights, b$weights),
     "number of patients" = !same("n"),
     "thresholds" = !isTRUE(all.equal(nb_thresholds(a), nb_thresholds(b))))
@@ -798,6 +799,7 @@ check_comparable <- function(a, b, la, lb) {
     stop("\"", paste(la, collapse = ", "), "\" and \"", paste(lb, collapse = ", "),
          "\" cannot be used together: different ",
          paste(names(what)[what], collapse = ", "), ". Compute them with nb_val() on ",
-         "the same data, outcome, horizon, cause, censoring, prior and thresholds, ",
+         "the same data, outcome, horizon, cause, censoring, prevalence, prior and ",
+         "thresholds, ",
          "or together in one call of nb_val().", call. = FALSE)
 }

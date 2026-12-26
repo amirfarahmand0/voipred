@@ -10,9 +10,9 @@ per_case <- function() {
   v$p2 <- unname(predict(f2, v, type = "response"))
   res <- nb_val(v, list(Full = "p1", Age = "p2"), "day30", thresholds = seq(0.01, 0.3, by = 0.01))
   set.seed(1)
-  e <- evpi(res, n_sim = 200)
+  e <- suppressWarnings(evpi(res, n_sim = 200))      # EVPI is falsely 0 at 1%
   set.seed(2)
-  o <- evsi(res, future_n = c(500, 2000), n_sim = 100)
+  o <- suppressWarnings(evsi(res, future_n = c(500, 2000), n_sim = 100))
   list(res = res, e = e, o = o)
 }
 

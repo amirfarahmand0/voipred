@@ -50,7 +50,8 @@ recorded (Sadatsafavi et al. 2025):
 \itemize{
 \item binary outcome: the conjugate algorithm. The future sample is simulated
 from the draw (events, and the patients treated among them, binomial /
-multinomial), and the strategy with the highest posterior mean net benefit
+multinomial; with a known \code{prevalence}, a case-control study with the same
+share of events as the validation data), and the strategy with the highest posterior mean net benefit
 after updating the posterior with it is chosen;
 \item survival and competing-risks outcomes (and case weights): the bootstrap
 algorithm. The draw's Bayesian-bootstrap weights \eqn{W} define the
@@ -92,7 +93,24 @@ every draw and the censoring weights recomputed from it (see
 }
 
 The predicted risks are kept fixed in every draw. The expected net benefits
-are the means of the draws.
+are the means of the draws. With a known \code{prevalence} (\code{\link[=nb_val]{nb_val()}}, for
+case-control data) the prevalence is also the same in every draw.
+}
+
+\section{When EVPI is falsely 0}{
+
+In a small sample EVPI can be exactly 0 at a very low or very high threshold
+although the best strategy is not certain. Suppose no patient with the
+event has a risk below the threshold. The sensitivity is then 1 in every
+draw, because neither the default prior nor the Bayesian bootstrap gives any
+probability to patients who were not seen, and the model beats treating
+everyone every time. \code{evpi()} and \code{evsi()} check each threshold where EVPI is
+0 and give a warning when a few such patients, no more than chance could
+have kept out of the sample, would have been enough to change the best
+strategy. \code{summary()} and \code{print()} repeat it. P(useful) and P(best) are too
+certain at these thresholds as well. For a binary outcome a weak prior such
+as \code{\link[=nb_uniform]{nb_uniform()}} avoids the problem. Otherwise treat the EVPI there as
+unknown.
 }
 
 \section{Subgroups}{

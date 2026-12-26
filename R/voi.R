@@ -29,7 +29,7 @@
 #'       ENB_{current} = \max_s E\{NB_s\},}
 #' \deqn{EVPI = ENB_{perfect} - ENB_{current}.}
 #' EVPI is in net benefit units (net true positives per patient); it is 0 when
-#' the best strategy is certain. It is never negative: both terms are means
+#' the best strategy is certain (see "When EVPI is falsely 0" for small samples). It is never negative: both terms are means
 #' over the same draws.
 #'
 #' The **relative EVPI** compares the gain from perfect information with the
@@ -82,7 +82,22 @@
 #'   [cipcw_control()]).
 #'
 #' The predicted risks are kept fixed in every draw. The expected net benefits
-#' are the means of the draws.
+#' are the means of the draws. With a known `prevalence` ([nb_val()], for
+#' case-control data) the prevalence is also the same in every draw.
+#'
+#' @section When EVPI is falsely 0:
+#' In a small sample EVPI can be exactly 0 at a very low or very high threshold
+#' although the best strategy is not certain. Suppose no patient with the
+#' event has a risk below the threshold. The sensitivity is then 1 in every
+#' draw, because neither the default prior nor the Bayesian bootstrap gives any
+#' probability to patients who were not seen, and the model beats treating
+#' everyone every time. `evpi()` and `evsi()` check each threshold where EVPI is
+#' 0 and give a warning when a few such patients, no more than chance could
+#' have kept out of the sample, would have been enough to change the best
+#' strategy. `summary()` and `print()` repeat it. P(useful) and P(best) are too
+#' certain at these thresholds as well. For a binary outcome a weak prior such
+#' as [nb_uniform()] avoids the problem. Otherwise treat the EVPI there as
+#' unknown.
 #'
 #' @section Subgroups:
 #' For a result of [nb_val()] with `subgroup`, EVPI (with P(useful) and
@@ -128,7 +143,9 @@
 #'     weights, their sum), `case_weights` (whether the result of [nb_val()] had
 #'     case weights) and `call`;
 #'   * `subgroups` (for a result of [nb_val()] with `subgroup`): see
-#'     "Subgroups".
+#'     "Subgroups";
+#'   * `false_zero` (only when there are any): a data frame with the thresholds
+#'     where EVPI is falsely 0 and the reason.
 #'
 #'   The result and its parts have `print()`, `summary()`, `plot()` and
 #'   `as.data.frame()` methods ([summary.voipred_voi()],
@@ -184,6 +201,7 @@ evpi <- function(x, ..., n_sim = 1000, labels = NULL) {
     out$subgroups <- list(variable = res$subgroups$variable,
                           results = lapply(res$subgroups$results, function(r)
                             evpi_from_draws(nb_draws(r, n_sim), r, call)))
+  false_zero_warning(out, "EVPI")
   out
 }
 
@@ -253,7 +271,8 @@ evpi_from_draws <- function(d, res = NULL, call = NULL) {
   # strategy (as the table of P(best))
   ENB <- data.frame(threshold = rep(d$thresholds, times = ncol(enb)),
                     strategy = rep(d$strategies, each = nrow(enb)), ENB = as.vector(enb))
-  out <- voi_result(est, d, res, call, "voipred_evpi", ENB = ENB)
+  out <- voi_result(est, d, res, call, "voipred_evpi", ENB = ENB,
+                    false_zero = found_false_zero(res, est$EVPI))
   # from the same draws
   out$p_useful <- p_useful_from_draws(d, res, call)
   out$p_best <- p_best_from_draws(d, res, call)
@@ -305,7 +324,8 @@ p_best_from_draws <- function(d, res = NULL, call = NULL) {
 #' recorded (Sadatsafavi et al. 2025):
 #' * binary outcome: the conjugate algorithm. The future sample is simulated
 #'   from the draw (events, and the patients treated among them, binomial /
-#'   multinomial), and the strategy with the highest posterior mean net benefit
+#'   multinomial; with a known `prevalence`, a case-control study with the same
+#'   share of events as the validation data), and the strategy with the highest posterior mean net benefit
 #'   after updating the posterior with it is chosen;
 #' * survival and competing-risks outcomes (and case weights): the bootstrap
 #'   algorithm. The draw's Bayesian-bootstrap weights \eqn{W} define the
@@ -325,6 +345,7 @@ p_best_from_draws <- function(d, res = NULL, call = NULL) {
 #' error; more draws make it smaller): read such values as 0.
 #'
 #' @inheritSection evpi Uncertainty
+#' @inheritSection evpi When EVPI is falsely 0
 #' @inheritSection evpi Subgroups
 #' @inheritParams evpi
 #' @param future_n Sizes of the future validation sample: one or more
@@ -371,6 +392,7 @@ evsi <- function(x, ..., future_n, n_sim = 1000, labels = NULL) {
     out$subgroups <- list(variable = res$subgroups$variable,
                           results = lapply(res$subgroups$results, evsi_one,
                                            future_n = future_n, n_sim = n_sim, call = call))
+  false_zero_warning(out, "EVPI and EVSI")
   out
 }
 
@@ -383,7 +405,8 @@ evsi_one <- function(res, future_n, n_sim, call) {
                     future_n = rep(future_n, each = Z),
                     EVSI = as.vector(r$EVSI), EVPI = rep(r$EVPI, length(future_n)))
   d <- list(models = res$models, draws = draws_name(res), n_sim = n_sim)
-  voi_result(est, d, res, call, "voipred_evsi", future_n = future_n)
+  voi_result(est, d, res, call, "voipred_evsi", future_n = future_n,
+             false_zero = found_false_zero(res, r$EVPI))
 }
 
 # EVSI with the bootstrap algorithm of Sadatsafavi et al. (2025), Bayesian

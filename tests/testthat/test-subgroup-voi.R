@@ -223,10 +223,10 @@ test_that("credible intervals with subgroups: the whole sample and each subgroup
 test_that("EVPI within each subgroup equals evpi() of the subgroup's result", {
   cs <- sg_case()
   set.seed(2)
-  e <- evpi(cs$res, n_sim = 300)
+  expect_warning(e <- evpi(cs$res, n_sim = 300), "^Subgroup \"65 and over\": EVPI is 0")
   expect_named(e$subgroups$results, c("under 65", "65 and over"))
   set.seed(2)
-  e_all <- evpi(cs$res, n_sim = 300)
+  e_all <- suppressWarnings(evpi(cs$res, n_sim = 300))
   expect_equal(e_all$estimates, e$estimates)
   # binary: posterior draws; the subgroup's EVPI from its own result
   sub <- cs$res$subgroups$results[["65 and over"]]
@@ -277,7 +277,7 @@ test_that("EVPI within each subgroup equals evpi() of the subgroup's result", {
 test_that("EVSI within each subgroup", {
   cs <- sg_case()
   set.seed(3)
-  o <- evsi(cs$res, future_n = c(200, 800), n_sim = 100)
+  o <- suppressWarnings(evsi(cs$res, future_n = c(200, 800), n_sim = 100))
   expect_named(o$subgroups$results, c("under 65", "65 and over"))
   s <- summary(o)
   zs <- unique(s$table$threshold)

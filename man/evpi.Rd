@@ -42,7 +42,9 @@ data frame with one row per threshold and strategy and columns
 weights, their sum), \code{case_weights} (whether the result of \code{\link[=nb_val]{nb_val()}} had
 case weights) and \code{call};
 \item \code{subgroups} (for a result of \code{\link[=nb_val]{nb_val()}} with \code{subgroup}): see
-"Subgroups".
+"Subgroups";
+\item \code{false_zero} (only when there are any): a data frame with the thresholds
+where EVPI is falsely 0 and the reason.
 }
 
 The result and its parts have \code{print()}, \code{summary()}, \code{plot()} and
@@ -71,7 +73,7 @@ expectations over its posterior:
       ENB_{current} = \max_s E\{NB_s\},}
 \deqn{EVPI = ENB_{perfect} - ENB_{current}.}
 EVPI is in net benefit units (net true positives per patient); it is 0 when
-the best strategy is certain. It is never negative: both terms are means
+the best strategy is certain (see "When EVPI is falsely 0" for small samples). It is never negative: both terms are means
 over the same draws.
 
 The \strong{relative EVPI} compares the gain from perfect information with the
@@ -127,7 +129,24 @@ every draw and the censoring weights recomputed from it (see
 }
 
 The predicted risks are kept fixed in every draw. The expected net benefits
-are the means of the draws.
+are the means of the draws. With a known \code{prevalence} (\code{\link[=nb_val]{nb_val()}}, for
+case-control data) the prevalence is also the same in every draw.
+}
+
+\section{When EVPI is falsely 0}{
+
+In a small sample EVPI can be exactly 0 at a very low or very high threshold
+although the best strategy is not certain. Suppose no patient with the
+event has a risk below the threshold. The sensitivity is then 1 in every
+draw, because neither the default prior nor the Bayesian bootstrap gives any
+probability to patients who were not seen, and the model beats treating
+everyone every time. \code{evpi()} and \code{evsi()} check each threshold where EVPI is
+0 and give a warning when a few such patients, no more than chance could
+have kept out of the sample, would have been enough to change the best
+strategy. \code{summary()} and \code{print()} repeat it. P(useful) and P(best) are too
+certain at these thresholds as well. For a binary outcome a weak prior such
+as \code{\link[=nb_uniform]{nb_uniform()}} avoids the problem. Otherwise treat the EVPI there as
+unknown.
 }
 
 \section{Subgroups}{

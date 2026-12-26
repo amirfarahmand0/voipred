@@ -56,6 +56,7 @@ test_that("riskRegression::FGR (standard route) and cmprsk::crr (voipred method)
 })
 
 test_that("randomForestSRC competing-risks forest (standard route, cause by position)", {
+  skip_if_not_installed("riskRegression")
   s <- rott_split()
   rf <- randomForestSRC::rfsrc(Surv(cr_time, cr_code) ~ age + size + nodes + grade + hormon,
                                data = s$dev, ntree = 200, seed = -1)

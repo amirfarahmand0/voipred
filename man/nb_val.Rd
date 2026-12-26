@@ -13,6 +13,7 @@ nb_val(
   cause = NULL,
   cipcw = NULL,
   weights = NULL,
+  prevalence = NULL,
   prior = nb_improper(),
   predict_function = NULL,
   label = NULL,
@@ -102,6 +103,11 @@ use the Bayesian bootstrap of the weighted sample. The Cox censoring
 model of \code{cipcw = ~ covariates} is fitted with them; they are not passed
 to the prediction model, nor to a censoring model you fitted yourself.
 Only with the improper prior.}
+
+\item{prevalence}{Optional, for a binary outcome in a case-control study:
+the known prevalence of the outcome in the population, a number between 0
+and 1, e.g. \code{0.05}. Default \code{NULL}: the prevalence is estimated from
+\code{data}. See "Case-control data". Not together with \code{weights}.}
 
 \item{prior}{The prior (see "Prior" and \link{nb_priors}). Default
 \code{\link[=nb_improper]{nb_improper()}}: no prior information, the data only, which gives the
@@ -199,11 +205,13 @@ combination stops with an error;
 \item \code{prior_shapes} (binary outcome): the shapes \eqn{(a, b)} of the Beta
 priors used at each threshold, for the sensitivity and specificity
 (\code{se_a}, \code{se_b}, \code{sp_a}, \code{sp_b}) and the prevalence (\code{prev_a},
-\code{prev_b}): the same at every threshold, except for \code{\link[=nb_informative]{nb_informative()}};
+\code{prev_b}; \code{NA} with a known \code{prevalence}): the same at every threshold,
+except for \code{\link[=nb_informative]{nb_informative()}};
 \item \code{outcome}: the outcome type (\code{"binary"}, \code{"survival"} or
 \code{"competing"}), the number of patients \code{n}, the \code{prevalence} (binary:
 the posterior mean event rate; survival: the estimated risk of the
-event, or of \code{cause}, by the horizon), \code{events} (binary), \code{event_level} (binary, when
+event, or of \code{cause}, by the horizon), \code{known_prevalence} (only with
+\code{prevalence}), \code{events} (binary), \code{event_level} (binary, when
 the outcome is a factor: the level counted as the event), and for
 survival outcomes \code{horizon}, \code{cause} and \code{censoring} (\code{"km"} or
 \code{"cipcw"});
@@ -319,6 +327,42 @@ posterior means, \eqn{E[\pi] E[Se] - (1 - E[\pi])(1 - E[Sp]) z/(1-z)} and
 outcomes use only the improper prior: their net benefit is the usual
 Kaplan-Meier, Aalen-Johansen or cIPCW estimate.
 
+\strong{Case-control data.} In a case-control study the investigators decide how
+many patients with and without the event are included, so the share of
+events in \code{data} is not the prevalence, and the usual net benefit is wrong.
+With \code{prevalence}, the known prevalence \eqn{\rho} in the population where
+the model would be used, only the sensitivity and the specificity are
+estimated from \code{data} and
+\deqn{NB_{model}(z) = \rho \, \widehat{Se}(z) - (1 - \rho) \, \{1 - \widehat{Sp}(z)\} \, \frac{z}{1-z},}
+as in \code{dcurves::dca(prevalence = )}. It applies to everything that is
+computed from the result:
+\itemize{
+\item the prevalence is the same in every draw of \code{\link[=evpi]{evpi()}} and \code{\link[=evsi]{evsi()}} and of
+the credible intervals, so they show the uncertainty of the sensitivity
+and specificity only. If the prevalence is not known well, repeat the
+analysis with a few plausible values;
+\item priors on the sensitivity and specificity work as usual. The prevalence
+has no prior;
+\item the future study of \code{\link[=evsi]{evsi()}} is a case-control study with the same share
+of events as \code{data};
+\item with \code{subgroup}, the prevalence and the size of each subgroup in the
+population follow from \code{prevalence} and from the shares of the patients
+with and without the event who are in the subgroup (Bayes' rule). This
+assumes that the cases and the controls are random samples. If they were
+matched on the subgroup variable, analyse each subgroup on its own with
+its own \code{prevalence};
+\item the counts \code{TP}, \code{FP}, \code{FN} and \code{TN} are those of \code{data}.
+}
+
+The predicted risks are used as they are. A model that was developed on
+case-control data gives risks that are too high (or too low) for the
+population, and they must be corrected first.
+
+\code{prevalence} is for binary outcomes. For a study with follow-up in which
+patients were sampled by their outcome (case-cohort, nested case-control),
+give \code{weights} instead: one over the probability that the patient was
+sampled.
+
 \strong{Predicted risks.} Validation needs only the predicted risks of the
 patients in \code{data}: give them with \code{predicted_risk}, a numeric vector with
 one risk per row of \code{data}, e.g. \code{predicted_risk = val$p}. The name of the
@@ -404,8 +448,11 @@ risks). There are two ways:
 \item \strong{By default}, from the model alone. voipred keeps no list of models: it
 uses \code{predict()} with \code{type = "response"} or \code{type = "prob"}, or
 \code{riskRegression::predictRisk()} (at \code{horizon}, and for \code{cause}), and its
-own prediction code only for models these get wrong. Checked in the
-tests against each package's own predictions:
+own prediction code for models these get wrong. The riskRegression
+package is optional. Some models need it (e.g. \code{ranger},
+\code{randomForestSRC}, \code{CSC}, \code{FGR} and \code{prodlim}), and voipred then asks you
+to install it.
+Checked in the tests against each package's own predictions:
 \itemize{
 \item binary: \code{glm} (logit, probit, cloglog), \code{logistf}, \code{mgcv::gam},
 \code{earth}, \code{rpart}, \code{partykit::ctree}, \code{randomForest}, \code{ranger}
@@ -518,6 +565,16 @@ nb_val(data = df_val_binary,
        outcome = "day30",
        thresholds = c(0.05, 0.1),
        prior = nb_beta(prevalence = c(7, 93)))
+
+# A case-control study: 100 patients who died and 100 who survived, from a
+# population in which 7\% die
+died <- which(df_val_binary$day30 == 1)[1:100]
+survived <- which(df_val_binary$day30 == 0)[1:100]
+nb_val(data = df_val_binary[c(died, survived), ],
+       predicted_risk = "p",
+       outcome = "day30",
+       thresholds = c(0.05, 0.1),
+       prevalence = 0.07)
 
 # Survival: death by 5 years (Rotterdam breast cancer data)
 library(survival)

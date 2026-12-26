@@ -24,6 +24,7 @@ before they go into a paper or report.
 ```{r example}
 #| code-fold: true
 #| code-summary: "Code that prepares the example"
+#| warning: false
 library(voipred)
 library(gt)
 library(ggplot2)
@@ -211,7 +212,8 @@ summary(e, thresholds = c(0.05, 0.10, 0.20), per = 100000, unit = "fp_avoided")
 | Future study sizes | `future_n` in `evsi()` | Sizes that could realistically be collected |
 | Scale | `per` | For example 100,000 for a report |
 | Unit | `type = "fp_avoided"` for net benefit, `unit = "fp_avoided"` for EVPI and EVSI | Use false positives when the usual practice is to treat everyone |
-| Case weights | `weights` in `nb_val()` | For samples that do not represent the target population, such as case-control samples |
+| Known prevalence | `prevalence` in `nb_val()` | For case-control data with a binary outcome |
+| Case weights | `weights` in `nb_val()` | For other samples that do not represent the target population |
 | Smoothing | `smooth` in `plot()` | Off by default. Check the unsmoothed curve too |
 
 ## References {.unnumbered}

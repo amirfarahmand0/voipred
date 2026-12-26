@@ -151,6 +151,9 @@ models apart. Its largest value is
 That is small next to the gain of either model over the default strategies,
 which reaches `r fmt(best_cox, 3)`.
 
+The zeros in the warning come from too few patients, not from certainty (see
+[Value of information](value-of-information.qmd#sec-zero)).
+
 Prior information is not available for survival outcomes. Credible intervals
 are, with `interval`, as for a binary outcome.
 
@@ -159,7 +162,12 @@ are, with `interval`, as for a binary outcome.
 With competing events, the status is a factor whose first level means
 censored. The `cause` argument names the event of interest. Below we look at
 the risk of recurrence within 5 years, with death before recurrence as the
-competing event. The model is a cause-specific Cox model.
+competing event. The model is a cause-specific Cox model from the
+riskRegression package.
+
+voipred works without riskRegression. It is needed to predict from some
+models, such as this one or a random survival forest. When your model needs
+it and it is not installed, voipred tells you so.
 
 ```{r competing}
 add_cr <- function(d) {

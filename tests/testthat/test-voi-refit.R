@@ -17,6 +17,7 @@ cipcw_nb <- function(r, data, cens, ...)
                           cipcw = cipcw_control(model = cens, ...)))
 
 test_that("every known censoring model is refitted with the draw's weights", {
+  skip_if_not_installed("riskRegression")
   r <- refit_setup()
   cf <- r$cf
   fits <- list(

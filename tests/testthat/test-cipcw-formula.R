@@ -198,6 +198,7 @@ test_that("printing shows the censoring model", {
 })
 
 test_that("any censoring model works, e.g. a random survival forest with refit_function", {
+  skip_if_not_installed("riskRegression")
   skip_if_not_installed("ranger")
   s <- rott_split()
   v <- s$val

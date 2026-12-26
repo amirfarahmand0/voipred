@@ -57,6 +57,8 @@ sample sizes (see its help page).
 }
 
 All these priors except \code{\link[=nb_informative]{nb_informative()}} are the same at every threshold.
+With a known \code{prevalence} in \code{\link[=nb_val]{nb_val()}} (case-control data), the prevalence
+has no prior and only the other two are used.
 For a binary outcome, the result of \code{\link[=nb_val]{nb_val()}} holds the prior shapes used
 at each of its thresholds (\code{prior_shapes}).
 

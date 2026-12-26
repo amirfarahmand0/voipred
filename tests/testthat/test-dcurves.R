@@ -9,6 +9,7 @@ test_that("logistic regression (glm) agrees with dcurves", {
 })
 
 test_that("random forest (ranger) agrees with dcurves, including tied risks", {
+  skip_if_not_installed("riskRegression")
   skip_if_not_installed("dcurves")
   skip_if_not_installed("ranger")
   s <- gusto_split()

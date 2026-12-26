@@ -76,7 +76,7 @@ outcome_object <- function(outcome, data) {
 # subgroup). Returns list(results, estimates), `estimates` with one row per
 # threshold, model and subgroup.
 subgroup_results <- function(g, data, y, P, labels, thresholds, horizon, cause, censoring,
-                             cws, w, prior, interval, n_sim, parent) {
+                             cws, w, prior, interval, n_sim, parent, known = NULL) {
   # the warnings of each subgroup's own estimate (e.g. no treated patient
   # followed up to the horizon at some thresholds, or credible intervals that
   # could not be computed), given once with the subgroup's name; those about
@@ -84,6 +84,11 @@ subgroup_results <- function(g, data, y, P, labels, thresholds, horizon, cause, 
   # are given once by nb_val() itself
   seen <- character()
   whole_sample <- "^Credible intervals show|cIPCW weight|censoring probabilit"
+  # a known prevalence: that of the population, with the cases and controls it
+  # is divided over
+  prev <- if (!is.null(known))
+    list(population = known$population, cases = sum(parent$observed$y == 1),
+         controls = sum(parent$observed$y == 0))
   results <- lapply(levels(g), function(lev) {
     i <- which(g == lev)
     risks <- stats::setNames(lapply(seq_along(labels), function(m) unname(P[i, m])), labels)
@@ -98,7 +103,7 @@ subgroup_results <- function(g, data, y, P, labels, thresholds, horizon, cause, 
     })
     r <- quiet(nb_val(data = data[i, , drop = FALSE], predicted_risk = risks, outcome = y[i],
                       thresholds = thresholds, horizon = horizon, cause = cause, cipcw = cip,
-                      weights = if (!is.null(w)) w[i], prior = prior))
+                      weights = if (!is.null(w)) w[i], prevalence = prev, prior = prior))
     # cIPCW: in the draws (credible intervals, value of information), the
     # censoring model is refitted on the whole sample, as for these weights
     if (censoring == "cipcw")
@@ -183,11 +188,12 @@ diff_interval <- function(r, m, comp) {
   list(lower = lo, upper = hi)
 }
 
-# The subgroup shares: from the sample (default), or given, named by subgroup.
+# The subgroup shares: from the sample (default; with a known prevalence, those
+# of the population it implies), or given, named by subgroup.
 subgroup_shares <- function(sg, shares) {
   lev <- levels(sg$estimates$subgroup)
   n <- tapply(sg$estimates$n, sg$estimates$subgroup, `[`, 1)[lev]
-  if (is.null(shares)) return(n / sum(n))
+  if (is.null(shares)) return(if (is.null(sg$shares)) n / sum(n) else sg$shares[lev])
   if (!is.numeric(shares) || is.null(names(shares)) || anyNA(shares) || any(shares < 0) ||
       !setequal(names(shares), lev) || sum(shares) <= 0)
     stop("`shares` must be non-negative numbers named by the subgroups (",

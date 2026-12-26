@@ -64,7 +64,7 @@ e.g. the relative risk reduction of the treatment: values named by
 subgroup, e.g. \code{c(male = 0.28, female = 0.15)}, or (any number of
 subgroups) ranges, e.g. \code{list(male = c(0.2, 0.3), ...)}; \code{shares}, the
 relative sizes of the subgroups in the target population (default: in the
-sample). \code{summary()} then adds the checks of Wang et al.: the subgroup
+sample, or with a known \code{prevalence} those it implies, see \code{\link[=nb_val]{nb_val()}}). \code{summary()} then adds the checks of Wang et al.: the subgroup
 differences in net benefit against the comparator (\verb{diff_NB_<subgroup>};
 distinct from \code{delta_NB}, which is against the best default strategy of
 each group), their share-weighted sum (\code{diff_NB_population}), whether

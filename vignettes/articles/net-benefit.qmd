@@ -223,6 +223,55 @@ full model avoids `r fmt(f03$net_FP_avoided, 2)` net false positives per
 patient. That is about `r round(100 * f03$net_FP_avoided)` unnecessary
 treatments avoided per 100 patients.
 
+## Case-control data {#sec-case-control}
+
+In a case-control study we choose how many patients with and without the
+event to include. The share of events in the data then says nothing about
+the prevalence, and the usual net benefit is wrong. If you know the
+prevalence from another source, give it to `nb_val()`.
+
+To see the difference we take 250 patients who died and 250 who survived
+from the GUSTO-I patients that were not used to fit the models. In all these
+patients together the mortality is about 7%.
+
+```{r case-control}
+rest <- gusto[i[5001:length(i)], ]
+rest$p_full <- predict(fit_full, newdata = rest, type = "response")
+
+set.seed(1)
+cc <- rest[c(sample(which(rest$day30 == 1), 250),
+             sample(which(rest$day30 == 0), 250)), ]
+
+res_cc <- nb_val(data = cc,
+                 predicted_risk = "p_full",
+                 outcome = "day30",
+                 thresholds = seq(0.01, 0.30, by = 0.01),
+                 label = "Full",
+                 prevalence = 0.07)
+summary(res_cc, thresholds = c(0.02, 0.05, 0.10, 0.20))
+```
+
+```{r case-control-numbers}
+#| include: false
+at10 <- function(r) r$estimates$NB_model[abs(r$estimates$threshold - 0.10) < 1e-9]
+cc_z <- seq(0.01, 0.30, by = 0.01)
+nb_rest <- at10(nb_val(rest, "p_full", "day30", thresholds = cc_z))
+nb_naive <- at10(nb_val(cc, "p_full", "day30", thresholds = cc_z))
+```
+
+At a threshold of 10% the net benefit is `r fmt(at10(res_cc), 3)`. In all
+`r format(nrow(rest), big.mark = ",")` patients it is `r fmt(nb_rest, 3)`. Without `prevalence` the
+500 patients would give `r fmt(nb_naive, 3)`, which is far too high.
+
+`evpi()`, `evsi()`, the plots and the subgroup analysis all use the known
+prevalence of the result. They treat it as certain, so if you are not sure
+of it, repeat the analysis with a few other values. For the design of a
+future study, `evsi()` assumes another case-control study with the same share
+of events.
+
+This works for binary outcomes. For survival outcomes give the `weights`
+argument instead, with one over each patient's probability of being sampled.
+
 ## Smoother curves and your own styling
 
 Curves from a finite sample are jagged. `smooth = TRUE` draws a smoothed

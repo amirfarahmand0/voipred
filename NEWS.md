@@ -1,5 +1,25 @@
 # voipred 0.0.2.9000
 
+## Case-control data, false zeros and fewer packages to install
+
+* `nb_val()` has a new argument `prevalence`, the known prevalence of the
+  outcome, for binary outcomes in case-control data. The sensitivity and
+  specificity come from the data, and the net benefit is the same as that of
+  `dcurves::dca(prevalence = )`. `evpi()`, `evsi()`, the credible intervals,
+  the subgroup analysis, the plots and the summaries use it too. For survival
+  outcomes, use `weights`.
+* `evpi()` and `evsi()` give a warning when EVPI is 0 only because the sample
+  is small, for example when no patient with the event has a risk below the
+  threshold. The summary no longer says that the best strategy is certain
+  there. `prior = nb_uniform()` avoids these zeros.
+* riskRegression is now optional, so installing voipred brings 24 other
+  packages instead of 100. voipred asks you to install it when your model needs it (for
+  example `ranger`, `randomForestSRC`, `CSC` or `FGR`).
+  Models from `glm()`, `coxph()` and `survreg()` do not need it.
+* `summary()` and `as.data.frame()` of a result with `nb_informative()` failed
+  with an error. They now work, with the sensitivity and specificity under
+  the prior of each threshold.
+
 ## Speed
 
 * EVPI and EVSI with cIPCW are much faster in large samples, with the same

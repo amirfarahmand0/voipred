@@ -93,6 +93,7 @@ test_that("flexsurvreg and flexsurvspline (formula written in the call or stored
 })
 
 test_that("random survival forests: ranger and randomForestSRC", {
+  skip_if_not_installed("riskRegression")
   s <- rott_split()
   set.seed(1)
   rg <- ranger::ranger(surv_formula, data = s$dev, num.trees = 200)
@@ -106,6 +107,7 @@ test_that("random survival forests: ranger and randomForestSRC", {
 })
 
 test_that("prodlim", {
+  skip_if_not_installed("riskRegression")
   s <- rott_split()
   pl <- prodlim::prodlim(prodlim::Hist(dtimey, death) ~ grade, data = s$dev)
   km <- survival::survfit(survival::Surv(dtimey, death) ~ grade, data = s$dev)
@@ -238,6 +240,8 @@ test_that("models giving only relative risks or times have no route: clear error
                            data = xgboost::xgb.DMatrix(X, label = yb), nrounds = 5)
   msg <- "Could not get predicted risks from this .* model.*give `predict_function"
   expect_error(nb_val(s$val, xg, surv_outcome, horizon = 5), msg)
+  # without riskRegression the next ones stop before predicting (test-prediction-routes.R)
+  skip_if_not_installed("riskRegression")
   gb <- suppressWarnings(gbm::gbm(surv_formula, data = s$dev, distribution = "coxph",
                                   n.trees = 50))
   expect_error(nb_val(s$val, gb, surv_outcome, horizon = 5), msg)

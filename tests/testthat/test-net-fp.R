@@ -78,7 +78,7 @@ test_that("EVPI and EVSI in net false positives avoided (unit = \"fp\")", {
   cs <- fp_case()
   res <- nb_val(cs$v, list(Full = "p1", Age = "p2"), "day30", thresholds = seq(0.01, 0.3, by = 0.01))
   set.seed(2)
-  e <- evpi(res, n_sim = 300)
+  e <- suppressWarnings(evpi(res, n_sim = 300))      # EVPI is falsely 0 at 1%
   odds <- e$estimates$threshold / (1 - e$estimates$threshold)
   s <- summary(e, unit = "fp_avoided")
   expect_equal(s$table$EVPI, e$estimates$EVPI / odds)
@@ -91,7 +91,7 @@ test_that("EVPI and EVSI in net false positives avoided (unit = \"fp\")", {
   expect_equal(plot(e, unit = "fp_avoided")$labels$y, "EVPI (net false positives avoided per patient)")
   expect_output(print(e, unit = "fp_avoided"), "in net false positives avoided")
   set.seed(3)
-  o <- evsi(res, future_n = c(500, 2000), n_sim = 100)
+  o <- suppressWarnings(evsi(res, future_n = c(500, 2000), n_sim = 100))
   so <- summary(o, thresholds = 0.05, unit = "fp_avoided")
   expect_equal(so$table$EVSI, summary(o, thresholds = 0.05)$table$EVSI / (0.05 / 0.95))
   expect_true(all(c("EVSI_FP_avoided", "EVPI_FP_avoided") %in% names(as.data.frame(o, unit = "fp_avoided"))))

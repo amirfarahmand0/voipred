@@ -37,6 +37,8 @@
 #'   sample sizes (see its help page).
 #'
 #' All these priors except [nb_informative()] are the same at every threshold.
+#' With a known `prevalence` in [nb_val()] (case-control data), the prevalence
+#' has no prior and only the other two are used.
 #' For a binary outcome, the result of [nb_val()] holds the prior shapes used
 #' at each of its thresholds (`prior_shapes`).
 #'
@@ -203,15 +205,17 @@ nb_informative <- function(sensitivity = c(0.99, 0.01), strength = 5,
 # The shapes (a, b) of the Beta priors of the prevalence and, at each threshold,
 # of the sensitivity and specificity, as nb_val() uses them: a data frame with
 # one row per threshold (threshold, se_a, se_b, sp_a, sp_b, prev_a, prev_b).
-# Stored in the result of nb_val() (binary outcome) as `prior_shapes`.
-prior_shapes <- function(prior, thresholds) {
+# Stored in the result of nb_val() (binary outcome) as `prior_shapes`. A known
+# prevalence has no prior (NA).
+prior_shapes <- function(prior, thresholds, known = FALSE) {
   if (!inherits(prior, "nb_prior"))
     stop("`prior` must be a prior, e.g. nb_informative().", call. = FALSE)
   thresholds <- check_thresholds(thresholds)
   s <- threshold_shapes(prior, thresholds)
   data.frame(threshold = thresholds, se_a = s$se[, 1], se_b = s$se[, 2],
              sp_a = s$sp[, 1], sp_b = s$sp[, 2],
-             prev_a = prior$prevalence[1], prev_b = prior$prevalence[2])
+             prev_a = if (known) NA_real_ else prior$prevalence[1],
+             prev_b = if (known) NA_real_ else prior$prevalence[2])
 }
 
 #' @export
@@ -254,13 +258,14 @@ treated_at <- function(p, z) p > 0 & p >= z
 # weights (improper prior only) weight the counts. With the improper prior a
 # proportion with an empty denominator (e.g. no events) is multiplied by a
 # prevalence (or 1 - prevalence) of 0, so any value gives the same net benefit.
-bayes_nb_mean <- function(y, p, thresholds, prior, w = NULL) {
+# `known`: a known prevalence, used instead of the estimated one.
+bayes_nb_mean <- function(y, p, thresholds, prior, w = NULL, known = NULL) {
   if (is.null(w)) w <- rep(1, length(y))
   n <- sum(w)
   d <- sum(w * y)
   odds <- thresholds / (1 - thresholds)
   a <- prior$prevalence
-  ep <- (a[1] + d) / (sum(a) + n)
+  ep <- if (is.null(known)) (a[1] + d) / (sum(a) + n) else known
   tp <- vapply(thresholds, function(z) sum(w * (y == 1 & treated_at(p, z))), numeric(1))
   tn <- vapply(thresholds, function(z) sum(w * (y == 0 & !treated_at(p, z))), numeric(1))
   sh <- threshold_shapes(prior, thresholds)
@@ -314,7 +319,7 @@ bayes_setup <- function(res) {
     alpha0 <- matrix(alpha0, ncol = 1)
   }
   list(y = y, n = length(y), d = sum(y), z = z, odds = z / (1 - z), M = M, K = K,
-       pos = pos, c1 = c1, c0 = c0, prior = prior,
+       pos = pos, c1 = c1, c0 = c0, prior = prior, known = v1$known,
        alpha1 = matrix(alpha1, nrow = length(z)), alpha0 = matrix(alpha0, nrow = length(z)))
 }
 
@@ -333,8 +338,7 @@ rdirichlet_rows <- function(n, alpha) {
 # sensitivity and specificity of each model (n_sim x Z x M). With one model
 # the draws are made as in bayesDCA (rbeta, in its order).
 bayes_params <- function(s, n_sim) {
-  a <- s$prior$prevalence
-  prev <- stats::rbeta(n_sim, a[1] + s$d, a[2] + s$n - s$d)
+  prev <- prevalence_draws(s, n_sim)
   Z <- length(s$z)
   se <- sp <- array(NA_real_, c(n_sim, Z, s$M))
   th1 <- th0 <- NULL
@@ -353,6 +357,22 @@ bayes_params <- function(s, n_sim) {
     }
   }
   list(prev = prev, se = se, sp = sp, th1 = th1, th0 = th0)
+}
+
+# Draws of the prevalence. A known prevalence is the same in every draw. That
+# of a subgroup follows from the known prevalence of the population and the
+# shares of the cases and of the controls that are in the subgroup, which are
+# estimated (Beta posteriors, improper prior).
+prevalence_draws <- function(s, n_sim) {
+  k <- s$known
+  if (is.null(k)) {
+    a <- s$prior$prevalence
+    return(stats::rbeta(n_sim, a[1] + s$d, a[2] + s$n - s$d))
+  }
+  if (is.null(k$cases)) return(rep(k$value, n_sim))
+  subgroup_prevalence(k$population,
+                      stats::rbeta(n_sim, s$d, k$cases - s$d),
+                      stats::rbeta(n_sim, s$n - s$d, k$controls - (s$n - s$d)))
 }
 
 # Net benefit of every strategy from prevalence, sensitivity and specificity:
@@ -398,7 +418,9 @@ rmultinom_rows <- function(size, prob) {
 # posterior draw of the population, simulate a future sample of N patients
 # (events, and treated / not treated among them), update the posterior means
 # with it, choose the strategy with the highest posterior mean net benefit,
-# and record its true net benefit in the draw.
+# and record its true net benefit in the draw. With a known prevalence the
+# future study is a case-control study with the same share of cases as the
+# validation data, and the prevalence is not updated.
 bayes_evsi <- function(res, future_n, n_sim) {
   s <- bayes_setup(res)
   check_joint_size(s, n_sim)
@@ -411,8 +433,13 @@ bayes_evsi <- function(res, future_n, n_sim) {
   evsi <- matrix(NA_real_, Z, length(future_n))
   for (i in seq_along(future_n)) {
     N <- future_n[i]
-    D <- stats::rbinom(n_sim, N, th$prev)
-    ep2 <- (a[1] + s$d + D) / (sum(a) + s$n + N)
+    if (is.null(s$known)) {
+      D <- stats::rbinom(n_sim, N, th$prev)
+      ep2 <- (a[1] + s$d + D) / (sum(a) + s$n + N)
+    } else {
+      D <- rep(round(N * s$d / s$n), n_sim)
+      ep2 <- rep(mean(th$prev), n_sim)
+    }
     se2 <- sp2 <- array(NA_real_, c(n_sim, Z, s$M))
     for (j in seq_len(Z)) {
       if (s$M == 1) {

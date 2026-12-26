@@ -10,10 +10,11 @@ methods_setup <- function() {
   r1 <- nb_val(val, f1, "day30", thresholds = z, label = "Full")
   r2 <- nb_val(val, f2, "day30", thresholds = z, label = "Age")
   set.seed(1)
-  e <- evpi(r1, r2, n_sim = 200)
-  e1 <- evpi(r1, n_sim = 200)
+  # EVPI is falsely 0 at the lowest threshold (its warning: test-false-zero.R)
+  e <- suppressWarnings(evpi(r1, r2, n_sim = 200))
+  e1 <- suppressWarnings(evpi(r1, n_sim = 200))
   list(val = val, z = z, r1 = r1, r2 = r2, e = e, pu = e1$p_useful, pb = e$p_best,
-       o = evsi(r1, r2, future_n = c(250, 1000), n_sim = 200))
+       o = suppressWarnings(evsi(r1, r2, future_n = c(250, 1000), n_sim = 200)))
 }
 
 test_that("nb_val() returns a list with its parts, not attributes", {
@@ -180,7 +181,7 @@ test_that("the value-of-information results are lists with print(), summary() an
   # summary(): the main findings
   se <- summary(s$e)
   expect_s3_class(se, "summary.voipred_evpi")
-  expect_match(se$lines, "^EVPI > 0 at .*; largest [0-9.]+ at 0\\.[0-9]+$")
+  expect_match(se$lines[1], "^EVPI > 0 at .*; largest [0-9.]+ at 0\\.[0-9]+$")
   # EVPI only, with the columns of as.data.frame()
   expect_named(se$table, c("threshold", "EVPI", "rEVPI"))
   expect_equal(se$table$rEVPI, s$e$estimates$rEVPI)
@@ -193,7 +194,7 @@ test_that("the value-of-information results are lists with print(), summary() an
   expect_true(all(is.na(so$table$EVSI_share[!pos])))
   expect_true(any(grepl("[0-9]+%$| -$", capture.output(print(so)))))
   top <- s$o$estimates[s$o$estimates$future_n == 250, ]
-  expect_match(so$lines, paste0("^EVPI is largest at threshold ",
+  expect_match(so$lines[1], paste0("^EVPI is largest at threshold ",
                                 format(top$threshold[which.max(top$EVPI)], nsmall = 2),
                                 ": EVSI is [0-9]+%, [0-9]+% of it with 250, 1,000 more patients$"))
   expect_equal(nrow(summary(s$o, thresholds = 0.05)$table), 2)

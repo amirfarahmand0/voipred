@@ -99,7 +99,8 @@ censoring is censoring: patients with a competing event are not censored
 (\code{Surv(time, status == "censored")}, not \code{status != cause}). voipred
 predicts from the model the probability of remaining uncensored just before
 each patient's own time and at the horizon, in the same way as it predicts
-risks from a model in \code{\link[=nb_val]{nb_val()}}: through \code{riskRegression::predictRisk()} (e.g.
+risks from a model in \code{\link[=nb_val]{nb_val()}}: through \code{riskRegression::predictRisk()}, from
+the optional riskRegression package (e.g.
 \code{coxph} with \code{x = TRUE}, \code{rms::cph}, \code{survreg}, \code{flexsurvreg}, \code{ranger},
 \code{randomForestSRC}, a Kaplan-Meier \code{prodlim} fit), or voipred's own code for
 models riskRegression cannot handle (\code{coxph} without \code{x = TRUE}, \code{aorsf},
@@ -198,6 +199,7 @@ nb_val(data = df_val_survival,
        thresholds = c(0.1, 0.2, 0.3),
        cipcw = cipcw_control(model = cens_fit, min_prob = NULL))
 
+\dontshow{if (requireNamespace("ranger", quietly = TRUE) && requireNamespace("riskRegression", quietly = TRUE)) withAutoprint(\{ # examplesIf}
 # a flexible censoring model: a random survival forest (ranger), fitted on
 # the validation data with the censored patients as the events
 df_val_survival$censored <- 1 - df_val_survival$death
@@ -222,4 +224,5 @@ res_forest
 set.seed(1)
 evpi(res_forest, n_sim = 20)
 }
+\dontshow{\}) # examplesIf}
 }

@@ -54,7 +54,7 @@
 #'   subgroup, e.g. `c(male = 0.28, female = 0.15)`, or (any number of
 #'   subgroups) ranges, e.g. `list(male = c(0.2, 0.3), ...)`; `shares`, the
 #'   relative sizes of the subgroups in the target population (default: in the
-#'   sample). `summary()` then adds the checks of Wang et al.: the subgroup
+#'   sample, or with a known `prevalence` those it implies, see [nb_val()]). `summary()` then adds the checks of Wang et al.: the subgroup
 #'   differences in net benefit against the comparator (`diff_NB_<subgroup>`;
 #'   distinct from `delta_NB`, which is against the best default strategy of
 #'   each group), their share-weighted sum (`diff_NB_population`), whether
@@ -496,6 +496,7 @@ print.voipred_evpi <- function(x, n = 10, per = getOption("voipred.per", 1),
              "use summary() or as.data.frame()", per_threshold = TRUE)
   if (!is.null(x$p_best))
     cat("# From the same draws: P(useful) in $p_useful, P(best) in $p_best\n")
+  false_zero_note(x)
   voi_subgroup_note(x, "EVPI")
   invisible(x)
 }
@@ -516,7 +517,10 @@ summary.voipred_evpi <- function(object, thresholds = NULL,
     sprintf("EVPI > 0 at %s; largest %s at %s",
             segments_of(e$threshold[o], pos[o]), fmt_num(e$EVPI[j] * per),
             fmt_zs(e$threshold)[j])
-  } else "EVPI is 0 at every threshold: the best strategy is certain"
+  } else if (is.null(object$false_zero))
+    "EVPI is 0 at every threshold: the best strategy is certain"
+  else "EVPI is 0 at every threshold"
+  line <- c(line, false_zero_line(object))
   # EVPI only (as as.data.frame()); P(useful) and P(best) have their own summary()
   tab <- data.frame(threshold = e$threshold, EVPI = e$EVPI * per, rEVPI = e$rEVPI)
   rows <- select_rows(e$threshold, thresholds)
@@ -551,6 +555,7 @@ print.voipred_evsi <- function(x, n = 10, per = getOption("voipred.per", 1),
   e <- fp_units(by_threshold(x$estimates, "future_n", x$future_n), c("EVSI", "EVPI"), unit)
   print_rows(scale_cols(e, c("EVSI", "EVPI"), per), n,
              "use summary() or as.data.frame()", per_threshold = TRUE)
+  false_zero_note(x)
   voi_subgroup_note(x, "EVSI")
   invisible(x)
 }
@@ -576,7 +581,10 @@ summary.voipred_evsi <- function(object, thresholds = NULL,
             paste(fmt_share(at$EVSI_share), collapse = ", "),
             paste(format(at$future_n, big.mark = ",", trim = TRUE, scientific = FALSE),
                   collapse = ", "))
-  } else "EVPI is 0 at every threshold: a future study cannot change the best strategy"
+  } else if (is.null(object$false_zero))
+    "EVPI is 0 at every threshold: a future study cannot change the best strategy"
+  else "EVPI is 0 at every threshold"
+  line <- c(line, false_zero_line(object))
   zs <- unique(e$threshold)[select_rows(unique(e$threshold), thresholds)]
   tab <- e[vapply(e$threshold, function(t) any(near(zs, t)), logical(1)), , drop = FALSE]
   tab <- scale_cols(fp_units(tab, c("EVSI", "EVPI"), unit), c("EVSI", "EVPI"), per)
@@ -831,7 +839,15 @@ outcome_text <- function(o, weights = NULL) {
 # every header: ", 35 events (7.0%)".
 prevalence_text <- function(o, weighted = FALSE) {
   if (is.null(o$prevalence)) return("")
-  if (o$type == "binary") {
+  if (!is.null(o$known_prevalence)) {
+    # a case-control study: the events of the sample, and the prevalence that
+    # the net benefit uses
+    k <- o$known_prevalence
+    sprintf(", %s events (%s of the sample), %s", fmt_count(o$events), fmt_pct(o$events / o$n),
+            if (is.null(k$cases)) paste("known prevalence", fmt_prev(k$population))
+            else paste0("prevalence ", fmt_prev(k$value), " (from the known ",
+                        fmt_prev(k$population), " of the population)"))
+  } else if (o$type == "binary") {
     if (!weighted && !is.null(o$events))
       sprintf(", %s events (%s)", fmt_count(o$events), fmt_pct(o$prevalence))
     else sprintf(", weighted prevalence %s", fmt_pct(o$prevalence))
@@ -873,6 +889,12 @@ voi_header <- function(what, x, per = 1, unit = "tp") {
                      n, ")")
     after <- paste0("drawn from that distribution; then the prior is updated with the ",
                     "validation data and the future study together")
+    # a known prevalence: the future study is a case-control study too
+    if (!is.null(x$outcome$known_prevalence)) {
+      before <- paste0(before, "; the prevalence is known")
+      sizes <- paste0(sizes, " more patients (", fmt_pct(x$outcome$events / n),
+                      " with the event, as in the validation data)")
+    }
   } else {
     before <- paste0("the validation data (n = ", n, "), Bayesian bootstrap (prior ",
                      prior_text(x$prior), ": the data only)")
@@ -881,7 +903,8 @@ voi_header <- function(what, x, per = 1, unit = "tp") {
   }
   paste0(first, "\n",
          "Before the future study (as for EVPI): ", before, "\n",
-         "Future study: ", sizes, " more patients, ", after)
+         "Future study: ", sizes, if (is.null(x$outcome$known_prevalence)) " more patients",
+         ", ", after)
 }
 
 print_voi_summary <- function(x, n = 10, ...) {
@@ -907,7 +930,7 @@ voi_subgroup_summary <- function(object, summarise, what) {
   sums <- lapply(sg$results, summarise)
   lines <- c(paste0(what, " within each subgroup (", sg$variable, "), each from its own ",
                     "data and draws:"),
-             paste0("  ", names(sums), ": ", vapply(sums, function(s) s$lines[1], "")))
+             paste0("  ", names(sums), ": ", vapply(sums, function(s) paste(s$lines, collapse = ". "), "")))
   tab <- do.call(rbind, lapply(names(sums), function(nm) {
     t <- sums[[nm]]$table
     cbind(t[, 1, drop = FALSE], subgroup = nm, t[, -1, drop = FALSE])
@@ -1042,9 +1065,10 @@ sens_spec_cipcw <- function(x) {
 
 sens_spec <- function(x) {
   cn <- x$counts
-  p <- x$prior
-  se <- (p$sensitivity[1] + cn$TP) / (sum(p$sensitivity) + cn$TP + cn$FN)
-  sp <- (p$specificity[1] + cn$TN) / (sum(p$specificity) + cn$TN + cn$FP)
+  # the prior at each threshold (nb_informative() changes with it)
+  p <- x$prior_shapes[match(cn$threshold, x$prior_shapes$threshold), ]
+  se <- (p$se_a + cn$TP) / (p$se_a + p$se_b + cn$TP + cn$FN)
+  sp <- (p$sp_a + cn$TN) / (p$sp_a + p$sp_b + cn$TN + cn$FP)
   list(Se = ifelse(is.finite(se), se, NA), Sp = ifelse(is.finite(sp), sp, NA))
 }
 
@@ -1093,6 +1117,8 @@ fmt_values <- function(v, digits, fixed = FALSE) {
 
 fmt_num <- function(v) format(signif(v, 4), trim = TRUE, scientific = FALSE, big.mark = ",")
 fmt_pct <- function(p) paste0(format(round(100 * p, 1), nsmall = 1, trim = TRUE), "%")
+# A known prevalence as given: "7%", "0.35%".
+fmt_prev <- function(p) paste0(format(signif(100 * p, 3), trim = TRUE, scientific = FALSE), "%")
 fmt_count <- function(k) format(round(k), trim = TRUE)
 # EVSI as a share of EVPI: "18%" ("-" where EVPI is 0).
 fmt_share <- function(v) ifelse(is.finite(v), paste0(round(100 * v), "%"), "-")

@@ -177,7 +177,8 @@ test_that("the EVSI output states the information before and after the future st
   v$p <- unname(predict(f, v, type = "response"))
   z <- seq(0.01, 0.2, by = 0.01)
   set.seed(1)
-  o <- evsi(nb_val(v, "p", "day30", thresholds = z), future_n = c(500, 2000), n_sim = 50)
+  o <- suppressWarnings(evsi(nb_val(v, "p", "day30", thresholds = z),
+                             future_n = c(500, 2000), n_sim = 50))
   out <- capture.output(print(o))
   expect_match(out[1], "^EVSI: p, Treat All, Treat None; binary, n = 400, [0-9]+ events \\([0-9.]+%\\), 50 posterior draws$")
   expect_equal(out[2], paste0("Before the future study (as for EVPI): prior improper Beta(0, 0), ",
@@ -201,6 +202,17 @@ test_that("the EVSI output states the information before and after the future st
   expect_match(out_s[3], "^Future study: 300 more patients, resampled from each draw")
   # EVPI keeps its one-line header
   set.seed(3)
-  e <- evpi(nb_val(v, "p", "day30", thresholds = z), n_sim = 50)
+  e <- suppressWarnings(evpi(nb_val(v, "p", "day30", thresholds = z), n_sim = 50))
   expect_match(capture.output(print(e))[1], "^EVPI: p, Treat All, Treat None; binary, n = 400, [0-9]+ events \\([0-9.]+%\\), prior improper Beta\\(0, 0\\), 50 posterior draws$")
+})
+
+test_that("summary() and as.data.frame() use the prior of each threshold", {
+  z <- c(0, 0.05, 0.1, 0.2)
+  v <- gusto[5001:5500, ]
+  v$p <- plogis(-7 + 0.07 * v$age)
+  r <- nb_val(v, "p", "day30", thresholds = z, prior = nb_informative())
+  s <- as.data.frame(r)
+  prev <- r$outcome$prevalence
+  expect_equal(prev * s$Se - (1 - prev) * (1 - s$Sp) * z / (1 - z), r$estimates$NB_model)
+  expect_equal(summary(r)$table$Se, s$Se)
 })
